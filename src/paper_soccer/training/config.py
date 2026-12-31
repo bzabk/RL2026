@@ -65,6 +65,7 @@ def load_experiment(path: str | Path) -> ExperimentConfig:
         "board",
         "seed",
         "out_dir",
+        "device",
         "resume",
         "time_limit_min",
         "stop_after_episodes",

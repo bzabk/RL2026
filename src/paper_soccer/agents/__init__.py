@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Callable, TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -36,6 +37,17 @@ AGENTS: dict[
 
 
 GPU_CAPABLE_AGENTS: frozenset[str] = frozenset()
+MPS_CAPABLE_AGENTS: frozenset[str] = frozenset()
+
+
+def resolve_agent_device(cfg: TrainConfig) -> str:
+    from ..training.devices import resolve_device
+
+    return resolve_device(
+        cfg.device,
+        allow_cuda=cfg.algo in GPU_CAPABLE_AGENTS,
+        allow_mps=cfg.algo in MPS_CAPABLE_AGENTS,
+    )
 
 
 def make_agent(cfg: TrainConfig) -> TrainableAgent:
@@ -55,7 +67,12 @@ def make_agent(cfg: TrainConfig) -> TrainableAgent:
             "with string keys"
         )
 
-    return AGENTS[cfg.algo](cfg)
+    resolved = replace(
+        cfg,
+        device=resolve_agent_device(cfg),
+    )
+
+    return AGENTS[cfg.algo](resolved)
 
 
 def __getattr__(name: str):

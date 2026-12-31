@@ -41,6 +41,8 @@ def test_metadata_created_for_completed_run(tmp_path):
     attempt = attempts[0]
 
     assert attempt["status"] == "done"
+    assert attempt["device_requested"] == "cpu"
+    assert attempt["device"] == "cpu"
     assert attempt["duration_s"] >= 0
     assert attempt["process_peak_rss_mib"] > 0
     assert attempt["versions"]["numpy"] is not None

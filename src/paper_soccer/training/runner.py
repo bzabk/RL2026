@@ -12,6 +12,7 @@ Układ katalogu runu (``out_dir``)::
 """
 from __future__ import annotations
 
+from dataclasses import replace
 import signal
 import subprocess
 import time
@@ -19,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..agents import make_agent
+from ..agents import make_agent, resolve_agent_device
 from ..evaluation.arena import evaluate_vs
 from ..game import PaperSoccerGame, parse_board
 from ..opponents import GreedyOpponent, RandomOpponent, make_opponent
@@ -79,10 +80,19 @@ def train(cfg: TrainConfig) -> str:
         if (out / "done.json").exists():
             return _train(cfg)
 
-        metadata = RunMetadata(out, git_rev)
+        metadata = RunMetadata(
+            out,
+            git_rev,
+            requested_device=cfg.device,
+        )
 
         try:
-            status = _train(cfg)
+            device = resolve_agent_device(cfg)
+            metadata.set_device(device)
+
+            status = _train(
+                replace(cfg, device=device)
+            )
 
         except BaseException as exc:
             status = (

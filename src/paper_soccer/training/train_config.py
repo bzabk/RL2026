@@ -37,6 +37,7 @@ class TrainConfig:
     ckpt_every_s: float = 300.0
 
     time_limit_min: float = 0.0
+    device: str = "cpu"
     resume: bool = False
     stop_after_episodes: int = 0
 

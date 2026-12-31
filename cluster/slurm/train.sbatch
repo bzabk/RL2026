@@ -15,6 +15,7 @@ CONFIG="${1:?Missing configuration snapshot}"
 OUTPUT_ROOT="${2:?Missing output directory}"
 TRAIN_MIN="${3:?Missing training time limit}"
 EXPECTED_REV="${4:?Missing Git revision}"
+DEVICE="${5:?Missing training device}"
 
 TASK_ID="${SLURM_ARRAY_TASK_ID:?Missing Slurm array task ID}"
 
@@ -38,6 +39,7 @@ echo "Node: $(hostname)"
 echo "Git revision: $CURRENT_REV"
 echo "Configuration: $CONFIG"
 echo "CPUs: ${SLURM_CPUS_PER_TASK:-1}"
+echo "Training device: $DEVICE"
 echo "Started: $(date)"
 echo "Allocated GPUs: ${SLURM_JOB_GPUS:-none}"
 echo "CUDA devices: ${CUDA_VISIBLE_DEVICES:-none}"
@@ -46,4 +48,5 @@ exec uv run --no-sync scripts/run_experiment.py \
     "$CONFIG" \
     --output-dir "$OUTPUT_ROOT" \
     --time-limit-min "$TRAIN_MIN" \
+    --device "$DEVICE" \
     --task-id "$TASK_ID"

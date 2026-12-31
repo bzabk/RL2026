@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 # the underlying training experiment.
 RUNTIME_FIELDS = {
     "out_dir",
+    "device",
     "resume",
     "time_limit_min",
     "stop_after_episodes",

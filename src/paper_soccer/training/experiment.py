@@ -29,6 +29,7 @@ def build_plan(
     output_dir: str | Path = "results",
     time_limit_min: float = 0.0,
     resume: bool = True,
+    device: str = "cpu",
 ) -> ExperimentPlan:
     """Expand an experiment into independent training runs."""
     template = TrainConfig(**experiment.training)
@@ -73,6 +74,7 @@ def build_plan(
                     out_dir=str(directory / run_name),
                     time_limit_min=time_limit_min,
                     resume=resume,
+                    device=device,
                 )
             )
 

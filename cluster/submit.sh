@@ -84,6 +84,7 @@ case "$PROFILE" in
         CPUS="${CPUS:-1}"
         MEM="${MEM:-8G}"
         GPUS=0
+        DEVICE=cpu
         ;;
 
     gpu)
@@ -91,6 +92,7 @@ case "$PROFILE" in
         CPUS="${CPUS:-4}"
         MEM="${MEM:-16G}"
         GPUS=1
+        DEVICE=cuda
         ;;
 
     *)
@@ -223,6 +225,7 @@ if (( DRY_RUN == 1 )); then
     uv run --no-sync scripts/run_experiment.py \
         "$CONFIG" \
         --output-dir "$OUTPUT_DIR" \
+        --device "$DEVICE" \
         --dry-run
 
     exit 0
@@ -309,7 +312,8 @@ JOB_ID="$(sbatch "${SBATCH_ARGS[@]}" \
     "$SNAPSHOT" \
     "$OUTPUT_DIR" \
     "$TRAIN_MIN" \
-    "$GIT_REV")"
+    "$GIT_REV" \
+    "$DEVICE")"
 
 echo "Submitted job array: $JOB_ID"
 echo "Tasks: $ARRAY"
