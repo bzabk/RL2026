@@ -23,12 +23,14 @@ from paper_soccer.training.experiment import (
     build_plan,
     write_snapshot,
 )
-from paper_soccer.training.runner import TrainConfig, train
+from paper_soccer.training.train_config import TrainConfig
 
 
 def _worker(config: TrainConfig) -> None:
     # The parent handles Ctrl+C and signals active workers.
     signal.signal(signal.SIGINT, signal.SIG_IGN)
+
+    from paper_soccer.training.runner import train
 
     status = train(config)
 
@@ -242,6 +244,8 @@ def main() -> int:
                 f"Invalid task ID. "
                 f"Expected 0-{plan.n_runs - 1}"
             )
+
+        from paper_soccer.training.runner import train
 
         status = train(plan.runs[args.task_id])
 

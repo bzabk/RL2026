@@ -15,4 +15,4 @@ command -v uv >/dev/null || {
 uv sync --locked --extra dev
 
 uv run --no-sync python -c \
-    "import paper_soccer, numpy; print('Environment OK, NumPy:', numpy.__version__)"
+    "from importlib.metadata import version; print('Environment installed, NumPy:', version('numpy'))"

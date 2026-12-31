@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from ..utils.io import write_json_atomic
 
 if TYPE_CHECKING:
-    from .runner import TrainConfig
+    from .train_config import TrainConfig
 
 
 # These fields may change between attempts without changing

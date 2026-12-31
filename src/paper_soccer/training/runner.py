@@ -15,7 +15,6 @@ from __future__ import annotations
 import signal
 import subprocess
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -32,6 +31,7 @@ from ..utils.io import (
     write_json_atomic,
 )
 from .run_state import prepare_run, run_lock
+from .train_config import TrainConfig
 
 TRAIN_FIELDS = ["episodes", "env_steps", "decisions", "eps", "avg_moves", "train_win_rate",
                 "n_states", "wall_s"]
@@ -39,34 +39,6 @@ EVAL_FIELDS = ["algo", "board", "seed", "episodes", "env_steps", "decisions", "t
                "n_states", "opponent", "side", "games", "opening_moves", "wins", "win_rate", "avg_moves",
                "avg_bounces", "reasons"]
 
-
-@dataclass
-class TrainConfig:
-    algo: str = "tabular_q"
-    board: str = "4x4"
-    gate_size: int = 2
-    seed: int = 0
-    out_dir: str = "results/run"
-    max_env_steps: int = 1_000_000
-    # eksploracja
-    eps_start: float = 1.0
-    eps_end: float = 0.05
-    eps_decay_frac: float = 0.5          # ułamek budżetu, w którym eps spada liniowo
-    # przeciwnicy treningowi
-    greedy_frac: float = 0.5             # reszta = random
-    # hiperparametry agenta
-    alpha: float = 0.1
-    gamma: float = 0.99
-    # ewaluacja / logi / checkpointy
-    milestones: tuple = (10_000, 50_000, 100_000, 500_000, 1_000_000)
-    eval_games: int = 200                # na stronę, na przeciwnika
-    eval_opening_moves: int = 2          # losowe otwarcie w ewaluacji (0 = ścisły protokół deterministyczny)
-    log_every: int = 1000                # epizodów
-    ckpt_every_s: float = 300.0
-    time_limit_min: float = 0.0          # 0 = bez limitu; ustaw < limit Slurma
-    resume: bool = False
-    stop_after_episodes: int = 0         # tylko do testów (symuluje przerwanie joba)
-    extra: dict = field(default_factory=dict)
 
 
 def _git_rev() -> str:

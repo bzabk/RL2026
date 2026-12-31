@@ -6,7 +6,7 @@ import re
 
 import yaml
 
-from .runner import TrainConfig
+from .train_config import TrainConfig
 
 
 @dataclass(frozen=True)

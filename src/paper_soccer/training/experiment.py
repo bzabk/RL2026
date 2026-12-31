@@ -9,7 +9,7 @@ import yaml
 from ..agents import AGENTS
 from .config import ExperimentConfig
 from .run_state import experiment_parameters
-from .runner import TrainConfig
+from .train_config import TrainConfig
 
 
 @dataclass(frozen=True)
