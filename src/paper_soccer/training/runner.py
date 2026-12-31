@@ -119,7 +119,7 @@ def _train(cfg: TrainConfig) -> str:
 
     board = parse_board(cfg.board)
     game = PaperSoccerGame(board[0], board[1], cfg.gate_size)
-    agent = make_agent(cfg.algo, alpha=cfg.alpha, gamma=cfg.gamma)
+    agent = make_agent(cfg)
     rng = np.random.default_rng(cfg.seed)
     wall_before = 0.0
     next_milestone = 0
@@ -221,7 +221,7 @@ def _train(cfg: TrainConfig) -> str:
                 eval_log.log({"algo": cfg.algo, "board": cfg.board, "seed": cfg.seed,
                               "episodes": agent.episodes, "env_steps": agent.env_steps,
                               "decisions": agent.decisions, "train_wall_s": round(wall(), 2),
-                              "n_states": agent.n_states, **row})
+                              "n_states": getattr(agent, "n_states", None), **row})
         print(f"[eval] env_steps={agent.env_steps} (punkt {tag_steps})", flush=True)
 
     if not ckpt_path.exists():
@@ -246,7 +246,7 @@ def _train(cfg: TrainConfig) -> str:
                            "decisions": agent.decisions, "eps": round(eps, 4),
                            "avg_moves": round(float(np.mean(window_moves)), 2),
                            "train_win_rate": round(float(np.mean(window_wins)), 4),
-                           "n_states": agent.n_states, "wall_s": round(wall(), 1)})
+                           "n_states": getattr(agent, "n_states", None), "wall_s": round(wall(), 1)})
             window_moves, window_wins = [], []
 
         while next_milestone < len(ms) and agent.env_steps >= ms[next_milestone]:
@@ -279,7 +279,7 @@ def _train(cfg: TrainConfig) -> str:
                 "env_steps": agent.env_steps,
                 "episodes": agent.episodes,
                 "wall_s": wall(),
-                "n_states": agent.n_states,
+                "n_states": getattr(agent, "n_states", None),
             },
             out / "done.json",
         )
