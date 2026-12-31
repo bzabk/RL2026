@@ -12,6 +12,7 @@ from __future__ import annotations
 import numpy as np
 
 from .base import argmax_random_tiebreak
+from ..training.decision_env import DecisionEnv
 
 
 class TabularQAgent:
@@ -59,31 +60,48 @@ class TabularQAgent:
         return argmax_random_tiebreak(q, rng)
 
     # ---------------------------------------------------------------- trening
-    def train_episode(self, game, opponent, side: int, rng, eps: float) -> dict:
-        game.reset()
-        prev_q, prev_a = None, None
-        moves = 0
-        rewards = {1: 0, -1: 0}
-        end = False
-        while not end:
-            if game.current_player == side:
-                q = self._row(game, game.state_key())
-                if prev_q is not None:  # r=0, bootstrap z nowej decyzji
-                    prev_q[prev_a] += self.alpha * (self.gamma * q.max() - prev_q[prev_a])
-                a = self._act_eps(game, q, rng, eps)
-                prev_q, prev_a = q, a
-                self.decisions += 1
-            else:
-                a = opponent.act(game, rng, deterministic=False)
-            _, rewards, end, _ = game.step(a, copy_grid=False)
-            moves += 1
-        if prev_q is not None:  # nagroda terminalna z perspektywy agenta
-            prev_q[prev_a] += self.alpha * (rewards[side] - prev_q[prev_a])
-        self.env_steps += moves
-        self.episodes += 1
-        return {"moves": moves, "win": int(rewards[side] == 1)}
+    def train_episode(
+        self,
+        game,
+        opponent,
+        side: int,
+        rng,
+        eps: float,
+    ) -> dict:
 
-    # ---------------------------------------------------------------- zapis
+        env = DecisionEnv(game, opponent, side, rng)
+        env.reset()
+
+        prev_q, prev_a = None, None
+
+        while not env.done:
+            q = self._row(game, game.state_key())
+
+            if prev_q is not None:
+                prev_q[prev_a] += self.alpha * (
+                    self.gamma * q.max() - prev_q[prev_a]
+                )
+
+            a = self._act_eps(game, q, rng, eps)
+
+            prev_q, prev_a = q, a
+
+            env.step(a)
+
+        if prev_q is not None:
+            prev_q[prev_a] += self.alpha * (
+                env.reward - prev_q[prev_a]
+            )
+
+        self.env_steps += env.env_steps
+        self.decisions += env.decisions
+        self.episodes += 1
+
+        return {
+            "moves": env.env_steps,
+            "win": int(env.reward == 1),
+        }
+
     def state_dict(self) -> dict:
         return {
             "q": self.q,
