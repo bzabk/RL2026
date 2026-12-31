@@ -61,7 +61,7 @@ docs/
 Preview an experiment without training:
 
 ```bash
-uv run scripts/run_experiment.py \
+uv run --no-sync scripts/run_experiment.py \
     configs/experiments/checkpoint_quick.yaml \
     --output-dir results \
     --dry-run
@@ -70,7 +70,7 @@ uv run scripts/run_experiment.py \
 Run an experiment with three parallel training processes:
 
 ```bash
-uv run scripts/run_experiment.py \
+uv run --no-sync scripts/run_experiment.py \
     configs/experiments/checkpoint_quick.yaml \
     --output-dir results \
     --jobs 3
@@ -91,7 +91,7 @@ All profiles use the 4x4, 6x8, and 8x10 boards.
 ## Single-agent training
 
 ```bash
-uv run scripts/train.py \
+uv run --no-sync scripts/train.py \
     --algo tabular_q \
     --board 4x4 \
     --seed 0 \
@@ -129,6 +129,7 @@ results/
             meta.json
             train.csv
             eval.csv
+            metrics.csv
             ckpt.pkl
             milestone_*.pkl
             final.pkl
@@ -139,6 +140,7 @@ results/
 - `meta.json`: hardware, software, Git revision, and training attempts.
 - `train.csv`: training progress.
 - `eval.csv`: evaluation results.
+- `metrics.csv`: optional algorithm-specific metrics.
 - `ckpt.pkl`: latest resumable checkpoint.
 - `milestone_*.pkl`: intermediate agent states.
 - `final.pkl`: final trained agent.
@@ -160,7 +162,7 @@ cannot be resumed by the new recovery mechanism.
 Obtain the experiment output directory:
 
 ```bash
-RESULT_DIR="$(uv run scripts/run_experiment.py \
+RESULT_DIR="$(uv run --no-sync scripts/run_experiment.py \
     configs/experiments/checkpoint_quick.yaml \
     --output-dir results \
     --print-output-dir)"
@@ -169,22 +171,37 @@ RESULT_DIR="$(uv run scripts/run_experiment.py \
 Generate the checkpoint plots for the Tabular Q-learning baseline:
 
 ```bash
-uv run --group plots scripts/plot_checkpoint.py \
+uv run --no-sync scripts/plot_checkpoint.py \
     --results "$RESULT_DIR" \
+    --algo tabular_q \
     --seeds 0
+```
+
+## Visualizing trained agents
+
+```bash
+uv run --no-sync scripts/play_visual.py \
+    --board 4x4 \
+    --player1 "$RESULT_DIR/tabular_q_4x4_s0/final.pkl" \
+    --player2 greedy
 ```
 
 ## Adding an agent
 
-1. Implement the agent under `src/paper_soccer/agents/`.
-2. Register its factory in `agents/__init__.py`.
-3. Implement training, action selection, serialization, and restoration.
-4. Add tests for action legality and checkpoint recovery.
-5. Define experiment configurations under `configs/`.
-6. Register GPU capability only if the agent supports GPU execution.
+See the [agent integration guide](docs/ADDING_AGENT.md).
+
+Each agent implements the shared `TrainableAgent` interface
+and registers a configuration-driven factory.
+
+The shared infrastructure handles experiment execution,
+checkpoint management, evaluation, metrics, plotting
+and Eden submissions.
+
+Tabular Q-learning is the reference implementation.
 
 ## Documentation
 
 - [Experiment plan](docs/paper_soccer_init_plan.md)
 - [RL algorithms](docs/paper_soccer_algorithms.md)
 - [Eden cluster workflow](cluster/EDEN.md)
+- [Adding a new agent](docs/ADDING_AGENT.md)

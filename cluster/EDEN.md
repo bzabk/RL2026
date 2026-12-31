@@ -57,8 +57,8 @@ chmod 600 .env
 nano .env
 ```
 
-Until the Eden workflow is merged into the default branch, switch to
-the branch containing this implementation.
+When testing an algorithm under development, switch to its
+published feature branch before installing dependencies.
 
 Set your course-specific Slurm account:
 
@@ -207,8 +207,17 @@ bash cluster/submit.sh \
 GPU submissions are accepted only for algorithms registered in
 `GPU_CAPABLE_AGENTS`.
 
+The CPU profile passes `--device cpu` to the training runner.
+The GPU profile passes `--device cuda`.
+
 The Tabular Q-learning baseline is CPU-only. GPU resource allocation
 does not by itself implement GPU training.
+
+Neural dependencies must be installed through uv and validated on
+the target compute node when a neural agent is introduced.
+
+See the [agent integration guide](../docs/ADDING_AGENT.md) for
+instructions on registering supported execution devices.
 
 ## 8. Monitoring jobs
 
