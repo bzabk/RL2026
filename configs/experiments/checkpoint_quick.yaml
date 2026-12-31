@@ -1,0 +1,13 @@
+base: ../base.yaml
+name: checkpoint_quick
+
+seeds: [0]
+
+training:
+  max_env_steps: 10000
+  eval_games: 20
+
+  milestones:
+    - 1000
+    - 5000
+    - 10000

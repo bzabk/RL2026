@@ -1,0 +1,14 @@
+base: ../base.yaml
+name: checkpoint
+
+seeds: [0, 1, 2]
+
+training:
+  max_env_steps: 200000
+  eval_games: 100
+
+  milestones:
+    - 10000
+    - 50000
+    - 100000
+    - 200000

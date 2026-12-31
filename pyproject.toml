@@ -2,7 +2,10 @@
 name = "paper-soccer-rl"
 version = "0.1.0"
 requires-python = ">=3.10"
-dependencies = ["numpy"]
+dependencies = [
+    "numpy",
+    "pyyaml>=6.0.5",
+]
 
 [project.optional-dependencies]
 dev = ["pytest"]
@@ -17,3 +20,8 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[dependency-groups]
+plots = [
+    "matplotlib>=3.10.9",
+]
