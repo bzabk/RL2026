@@ -28,11 +28,53 @@ def _make_tabular_q(
     )
 
 
+def _make_neural(cfg: TrainConfig, agent_class) -> TrainableAgent:
+    from ..game import parse_board
+
+    known = agent_class.Params.__dataclass_fields__
+    unknown = sorted(cfg.extra.keys() - known.keys())
+
+    if unknown:
+        raise ValueError(
+            f"Unsupported {cfg.algo} parameters: {unknown}"
+        )
+
+    # alpha is the Adam learning rate here; tabular values diverge.
+    if not 0 < cfg.alpha <= 0.01:
+        raise ValueError(
+            f"{cfg.algo} uses alpha as the Adam learning rate: "
+            f"expected 0 < alpha <= 0.01, got {cfg.alpha}"
+        )
+
+    return agent_class(
+        parse_board(cfg.board),
+        cfg.gate_size,
+        lr=cfg.alpha,
+        gamma=cfg.gamma,
+        seed=cfg.seed,
+        params=agent_class.Params(**cfg.extra),
+    )
+
+
+def _make_double_dqn(cfg: TrainConfig) -> TrainableAgent:
+    from .double_dqn import DoubleDQNAgent
+
+    return _make_neural(cfg, DoubleDQNAgent)
+
+
+def _make_dyna_double_dqn(cfg: TrainConfig) -> TrainableAgent:
+    from .dyna_double_dqn import DynaDoubleDQNAgent
+
+    return _make_neural(cfg, DynaDoubleDQNAgent)
+
+
 AGENTS: dict[
     str,
     Callable[[TrainConfig], TrainableAgent],
 ] = {
     "tabular_q": _make_tabular_q,
+    "double_dqn": _make_double_dqn,
+    "dyna_double_dqn": _make_dyna_double_dqn,
 }
 
 

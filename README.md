@@ -99,6 +99,42 @@ uv run --no-sync scripts/train.py \
     --milestones 10000,50000,200000
 ```
 
+## Neural agents (NumPy only)
+
+`double_dqn` and `dyna_double_dqn` are implemented from scratch in NumPy and run
+on the CPU. Quick local check (about a minute each):
+
+```bash
+uv run --no-sync scripts/run_experiment.py configs/experiments/double_dqn_quick.yaml
+uv run --no-sync scripts/run_experiment.py configs/experiments/dyna_k5_quick.yaml
+```
+
+- `alpha` is the Adam learning rate (at most 0.01), not the tabular step size.
+- Other settings go to `training.extra` in YAML, or `--extra KEY=VALUE` in
+  `train.py`. Names and defaults: `DoubleDQNParams` in `agents/double_dqn.py`
+  and `DynaParams` in `agents/dyna_double_dqn.py`.
+- Values are stored from the perspective of the player to move. The bootstrap
+  sign changes only when the turn does, and the moves of both players are used
+  as experience.
+- `gamma` is applied per elementary move, not per decision as in Tabular Q
+  (`DecisionEnv` is therefore not used). This lets Dyna simulate one exact move
+  without assuming anything about the opponent's reply.
+- Dyna simulates `planning_steps` (K) alternative moves from visited states per
+  real move. They fill `simulated_fraction` (rho) of each minibatch. The number
+  of updates is the same as in Double DQN, so the comparison is compute-matched
+  in updates, but not in wall-clock time.
+- Plot with `scripts/plot_checkpoint.py --algo double_dqn --boards 4x4 --seeds 0`.
+- `metrics.csv` logs gradient updates, simulated steps and simulation time.
+- `ckpt.pkl` contains the replay buffers (up to about 50 MB). `final.pkl` and
+  `milestone_*.pkl` contain only the policy and cannot resume training.
+
+Experiment E5 (K = 0, 5, 10, 20) uses `double_dqn_full.yaml` and
+`dyna_k5_full.yaml`, `dyna_k10_full.yaml`, `dyna_k20_full.yaml`. On Eden:
+
+```bash
+bash cluster/submit.sh 02:00:00 configs/experiments/double_dqn_full.yaml --profile cpu
+```
+
 ## Eden cluster
 
 See [Eden cluster documentation](cluster/EDEN.md) for SSH setup,

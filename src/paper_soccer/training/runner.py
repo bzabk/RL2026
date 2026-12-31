@@ -57,7 +57,9 @@ class _StopFlag:
 
     def __init__(self):
         self.set = False
-        for sig in (signal.SIGTERM, signal.SIGUSR1):
+        # Windows has no SIGUSR1.
+        names = ("SIGTERM", "SIGUSR1")
+        for sig in (getattr(signal, n) for n in names if hasattr(signal, n)):
             try:
                 signal.signal(sig, self._handler)
             except (ValueError, OSError):  # np. nie w głównym wątku
@@ -225,6 +227,11 @@ def _train(cfg: TrainConfig) -> str:
                 "value": value,
             })
 
+    def save_policy(path: Path):
+        # Neural agents skip the replay buffers here: only ckpt.pkl resumes training.
+        export = getattr(agent, "policy_state_dict", agent.state_dict)
+        save_pickle_atomic(export(), path)
+
     def save_ckpt():
         log_offsets = {
             "train": train_log.checkpoint_offset(),
@@ -289,7 +296,7 @@ def _train(cfg: TrainConfig) -> str:
             window_moves, window_wins = [], []
 
         while next_milestone < len(ms) and agent.env_steps >= ms[next_milestone]:
-            save_pickle_atomic(agent.state_dict(), out / f"milestone_{ms[next_milestone]}.pkl")
+            save_policy(out / f"milestone_{ms[next_milestone]}.pkl")
             evaluate(ms[next_milestone])
             next_milestone += 1
 
@@ -304,10 +311,7 @@ def _train(cfg: TrainConfig) -> str:
             break
 
     if status == "done":
-        save_pickle_atomic(
-            agent.state_dict(),
-            out / "final.pkl",
-        )
+        save_policy(out / "final.pkl")
 
         evaluate(agent.env_steps)
 
