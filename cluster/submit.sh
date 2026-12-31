@@ -18,6 +18,7 @@ Options:
     --mem SIZE          Memory per task (default: 8G)
     --task-id N         Submit only one specific task
     --dry-run           Display plan without submitting jobs
+    --profile cpu|gpu   Resource profile (default: cpu)
     --help              Show this help
 EOF
 }
@@ -37,9 +38,10 @@ CONFIG="$2"
 
 shift 2
 
-MAX_PARALLEL=2
-CPUS=1
-MEM=8G
+PROFILE=cpu
+MAX_PARALLEL=""
+CPUS=""
+MEM=""
 TASK_ID=""
 DRY_RUN=0
 
@@ -61,6 +63,10 @@ while [[ $# -gt 0 ]]; do
             TASK_ID="${2:?Missing task ID}"
             shift 2
             ;;
+        --profile)
+            PROFILE="${2:?Missing resource profile}"
+            shift 2
+            ;;
         --dry-run)
             DRY_RUN=1
             shift
@@ -71,6 +77,27 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+case "$PROFILE" in
+    cpu)
+        MAX_PARALLEL="${MAX_PARALLEL:-2}"
+        CPUS="${CPUS:-1}"
+        MEM="${MEM:-8G}"
+        GPUS=0
+        ;;
+
+    gpu)
+        MAX_PARALLEL="${MAX_PARALLEL:-1}"
+        CPUS="${CPUS:-4}"
+        MEM="${MEM:-16G}"
+        GPUS=1
+        ;;
+
+    *)
+        echo "Unknown resource profile: $PROFILE" >&2
+        exit 1
+        ;;
+esac
 
 if [[ ! -f "$CONFIG" ]]; then
     echo "Configuration not found: $CONFIG" >&2
@@ -155,6 +182,24 @@ get_array() {
     fi
 }
 
+GPU_CAPABLE=false
+
+if [[ "$PROFILE" == "gpu" ]]; then
+    GPU_CAPABLE="$(
+        uv run --no-sync scripts/run_experiment.py \
+            "$CONFIG" \
+            --gpu-capable
+    )"
+
+    if [[ "$GPU_CAPABLE" != "true" ]] && \
+        (( DRY_RUN == 0 )); then
+
+        echo "The configured algorithm does not support GPU execution." >&2
+        echo "Use --profile cpu instead." >&2
+        exit 1
+    fi
+fi
+
 if (( DRY_RUN == 1 )); then
     COUNT="$(get_count "$CONFIG")"
     ARRAY="$(get_array "$COUNT")"
@@ -165,9 +210,14 @@ if (( DRY_RUN == 1 )); then
     echo "Array: $ARRAY"
     echo "CPUs per task: $CPUS"
     echo "Memory per task: $MEM"
-    echo "GPUs per task: 0"
+    echo "GPUs per task: $GPUS"
+
+    if [[ "$PROFILE" == "gpu" && "$GPU_CAPABLE" != "true" ]]; then
+        echo "Warning: algorithm is not GPU-capable"
+    fi
     echo "Slurm time limit: $TIME_LIMIT"
     echo "Training time limit: $TRAIN_MIN minutes"
+    echo "Profile: $PROFILE"
     echo
 
     uv run --no-sync scripts/run_experiment.py \
@@ -208,6 +258,19 @@ uv run --no-sync scripts/run_experiment.py \
     --output-dir "$OUTPUT_DIR" \
     --snapshot "$SNAPSHOT"
 
+if [[ "$PROFILE" == "gpu" ]]; then
+    GPU_CAPABLE="$(
+        uv run --no-sync scripts/run_experiment.py \
+            "$SNAPSHOT" \
+            --gpu-capable
+    )"
+
+    if [[ "$GPU_CAPABLE" != "true" ]]; then
+        echo "Snapshot algorithm does not support GPU execution" >&2
+        exit 1
+    fi
+fi
+
 COUNT="$(get_count "$SNAPSHOT")"
 ARRAY="$(get_array "$COUNT")"
 
@@ -235,8 +298,14 @@ if [[ -n "${MAIL_USER:-}" ]]; then
     )
 fi
 
+if (( GPUS > 0 )); then
+    SBATCH_ARGS+=(
+        --gres="gpu:$GPUS"
+    )
+fi
+
 JOB_ID="$(sbatch "${SBATCH_ARGS[@]}" \
-    cluster/slurm/train_cpu.sbatch \
+    cluster/slurm/train.sbatch \
     "$SNAPSHOT" \
     "$OUTPUT_DIR" \
     "$TRAIN_MIN" \

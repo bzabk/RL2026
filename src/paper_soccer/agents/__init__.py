@@ -11,6 +11,8 @@ AGENTS = {
     "tabular_q": _make_tabular_q,
 }
 
+# Agents that explicitly support GPU execution.
+GPU_CAPABLE_AGENTS: frozenset[str] = frozenset()
 
 def make_agent(algo: str, **kwargs):
     if algo not in AGENTS:

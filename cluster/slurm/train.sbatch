@@ -39,6 +39,8 @@ echo "Git revision: $CURRENT_REV"
 echo "Configuration: $CONFIG"
 echo "CPUs: ${SLURM_CPUS_PER_TASK:-1}"
 echo "Started: $(date)"
+echo "Allocated GPUs: ${SLURM_JOB_GPUS:-none}"
+echo "CUDA devices: ${CUDA_VISIBLE_DEVICES:-none}"
 
 exec uv run --no-sync scripts/run_experiment.py \
     "$CONFIG" \

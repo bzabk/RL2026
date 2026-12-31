@@ -24,6 +24,7 @@ CONFIG = (
         "--count",
         "--print-output-dir",
         "--snapshot",
+        "--gpu-capable",
     ],
 )
 def test_planning_does_not_import_numpy(mode, tmp_path):

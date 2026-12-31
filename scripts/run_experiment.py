@@ -24,6 +24,7 @@ from paper_soccer.training.experiment import (
     write_snapshot,
 )
 from paper_soccer.training.train_config import TrainConfig
+from paper_soccer.agents import GPU_CAPABLE_AGENTS
 
 
 def _worker(config: TrainConfig) -> None:
@@ -182,6 +183,11 @@ def main() -> int:
         "--snapshot",
         help="Save a self-contained experiment configuration",
     )
+    mode.add_argument(
+        "--gpu-capable",
+        action="store_true",
+        help="Report whether the algorithm supports GPU execution",
+    )
 
     args = parser.parse_args()
 
@@ -202,6 +208,15 @@ def main() -> int:
         time_limit_min=args.time_limit_min,
         resume=not args.no_resume,
     )
+
+    if args.gpu_capable:
+        capable = all(
+            run.algo in GPU_CAPABLE_AGENTS
+            for run in plan.runs
+        )
+
+        print("true" if capable else "false")
+        return 0
 
     if args.snapshot is not None:
         write_snapshot(
