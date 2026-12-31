@@ -1,16 +1,34 @@
-"""Rejestr agentów. Nowy algorytm = nowy plik + jedna linijka tutaj."""
-from __future__ import annotations
+"""Registry of available agents with lazy imports."""
 
-from .tabular_q import TabularQAgent
 
-# Kolejne (zgodnie z planem): linear_q, double_dqn, dyna_double_dqn, maskable_ppo, a2c
-# Agenci z PyTorchem importowani leniwie, żeby tabular/linear działały bez torch.
+def _make_tabular_q(**kwargs):
+    from .tabular_q import TabularQAgent
+
+    return TabularQAgent(**kwargs)
+
+
 AGENTS = {
-    "tabular_q": TabularQAgent,
+    "tabular_q": _make_tabular_q,
 }
 
+# Agents that explicitly support GPU execution.
+GPU_CAPABLE_AGENTS: frozenset[str] = frozenset()
 
 def make_agent(algo: str, **kwargs):
     if algo not in AGENTS:
-        raise ValueError(f"nieznany algorytm '{algo}'. Dostępne: {sorted(AGENTS)}")
+        raise ValueError(
+            f"Unknown algorithm '{algo}'. "
+            f"Available: {sorted(AGENTS)}"
+        )
+
     return AGENTS[algo](**kwargs)
+
+
+def __getattr__(name: str):
+    # Preserve compatibility with older imports.
+    if name == "TabularQAgent":
+        from .tabular_q import TabularQAgent
+
+        return TabularQAgent
+
+    raise AttributeError(name)

@@ -1,0 +1,140 @@
+"""Run directory management and protection against concurrent training."""
+
+from contextlib import contextmanager
+from dataclasses import asdict
+import fcntl
+import json
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from ..utils.io import write_json_atomic
+
+if TYPE_CHECKING:
+    from .train_config import TrainConfig
+
+
+# These fields may change between attempts without changing
+# the underlying training experiment.
+RUNTIME_FIELDS = {
+    "out_dir",
+    "resume",
+    "time_limit_min",
+    "stop_after_episodes",
+}
+
+
+@contextmanager
+def run_lock(out: Path):
+    """Allow only one training process per run directory."""
+    out.mkdir(parents=True, exist_ok=True)
+
+    lock_path = out / ".run.lock"
+
+    with lock_path.open("a+b") as lock:
+        try:
+            fcntl.flock(
+                lock.fileno(),
+                fcntl.LOCK_EX | fcntl.LOCK_NB,
+            )
+        except BlockingIOError:
+            raise SystemExit(
+                f"Run is already locked: {out}"
+            ) from None
+
+        try:
+            yield
+        finally:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+
+def experiment_parameters(cfg: "TrainConfig") -> dict:
+    """Return JSON-compatible experiment parameters."""
+    data = asdict(cfg)
+
+    parameters = {
+        key: value
+        for key, value in data.items()
+        if key not in RUNTIME_FIELDS
+    }
+
+    return json.loads(
+        json.dumps(parameters, allow_nan=False)
+    )
+
+
+def prepare_run(
+    out: Path,
+    cfg: "TrainConfig",
+    git_rev: str,
+) -> None:
+    """Create or validate the immutable run configuration."""
+    config_path = out / "config.json"
+    expected = experiment_parameters(cfg)
+
+    if config_path.exists():
+        saved = json.loads(
+            config_path.read_text(encoding="utf-8")
+        )
+
+        mismatches = {
+            key: {
+                "saved": saved.get(key),
+                "requested": value,
+            }
+            for key, value in expected.items()
+            if key not in saved or saved[key] != value
+        }
+
+        if mismatches:
+            details = json.dumps(
+                mismatches,
+                indent=2,
+                ensure_ascii=False,
+            )
+
+            raise SystemExit(
+                f"Incompatible run configuration: {out}\n"
+                f"{details}\n"
+                "Use a different output directory."
+            )
+
+    else:
+        existing = [
+            path.name
+            for path in out.iterdir()
+            if path.name != ".run.lock"
+        ]
+
+        if existing:
+            raise SystemExit(
+                f"Run directory contains files but no "
+                f"config.json: {out}"
+            )
+
+        write_json_atomic(
+            {
+                **asdict(cfg),
+                "git_rev": git_rev,
+            },
+            config_path,
+        )
+
+    if (out / "done.json").exists():
+        required = (
+            "ckpt.pkl",
+            "final.pkl",
+            "train.csv",
+            "eval.csv",
+        )
+
+        missing = [
+            filename
+            for filename in required
+            if not (out / filename).is_file()
+        ]
+
+        if missing:
+            raise SystemExit(
+                f"Incomplete completed run: {out}. "
+                f"Missing files: {missing}"
+            )

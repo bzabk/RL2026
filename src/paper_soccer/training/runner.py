@@ -15,7 +15,6 @@ from __future__ import annotations
 import signal
 import subprocess
 import time
-from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -24,7 +23,16 @@ from ..agents import make_agent
 from ..evaluation.arena import evaluate_vs
 from ..game import PaperSoccerGame, parse_board
 from ..opponents import GreedyOpponent, RandomOpponent, make_opponent
-from ..utils.io import CsvLogger, load_pickle, save_pickle_atomic, write_json_atomic
+from ..utils.io import (
+    CsvLogger,
+    load_pickle,
+    restore_csv,
+    save_pickle_atomic,
+    write_json_atomic,
+)
+from .run_state import prepare_run, run_lock
+from .train_config import TrainConfig
+from .metadata import RunMetadata
 
 TRAIN_FIELDS = ["episodes", "env_steps", "decisions", "eps", "avg_moves", "train_win_rate",
                 "n_states", "wall_s"]
@@ -32,34 +40,6 @@ EVAL_FIELDS = ["algo", "board", "seed", "episodes", "env_steps", "decisions", "t
                "n_states", "opponent", "side", "games", "opening_moves", "wins", "win_rate", "avg_moves",
                "avg_bounces", "reasons"]
 
-
-@dataclass
-class TrainConfig:
-    algo: str = "tabular_q"
-    board: str = "4x4"
-    gate_size: int = 2
-    seed: int = 0
-    out_dir: str = "results/run"
-    max_env_steps: int = 1_000_000
-    # eksploracja
-    eps_start: float = 1.0
-    eps_end: float = 0.05
-    eps_decay_frac: float = 0.5          # ułamek budżetu, w którym eps spada liniowo
-    # przeciwnicy treningowi
-    greedy_frac: float = 0.5             # reszta = random
-    # hiperparametry agenta
-    alpha: float = 0.1
-    gamma: float = 0.99
-    # ewaluacja / logi / checkpointy
-    milestones: tuple = (10_000, 50_000, 100_000, 500_000, 1_000_000)
-    eval_games: int = 200                # na stronę, na przeciwnika
-    eval_opening_moves: int = 2          # losowe otwarcie w ewaluacji (0 = ścisły protokół deterministyczny)
-    log_every: int = 1000                # epizodów
-    ckpt_every_s: float = 300.0
-    time_limit_min: float = 0.0          # 0 = bez limitu; ustaw < limit Slurma
-    resume: bool = False
-    stop_after_episodes: int = 0         # tylko do testów (symuluje przerwanie joba)
-    extra: dict = field(default_factory=dict)
 
 
 def _git_rev() -> str:
@@ -86,9 +66,52 @@ class _StopFlag:
 
 
 def train(cfg: TrainConfig) -> str:
-    """Zwraca 'done' albo 'stopped' (przerwano - uruchom ponownie z resume=True)."""
+    """Execute training and record reproducibility metadata."""
     out = Path(cfg.out_dir)
-    out.mkdir(parents=True, exist_ok=True)
+
+    with run_lock(out):
+        git_rev = _git_rev()
+
+        prepare_run(out, cfg, git_rev)
+
+        # Completed runs remain unchanged.
+        if (out / "done.json").exists():
+            return _train(cfg)
+
+        metadata = RunMetadata(out, git_rev)
+
+        try:
+            status = _train(cfg)
+
+        except BaseException as exc:
+            status = (
+                "interrupted"
+                if isinstance(exc, KeyboardInterrupt)
+                else "failed"
+            )
+
+            try:
+                metadata.finish(
+                    status,
+                    error_type=type(exc).__name__,
+                )
+            except OSError as metadata_error:
+                print(
+                    "[metadata] Failed to save attempt status: "
+                    f"{metadata_error}",
+                    flush=True,
+                )
+
+            raise
+
+        metadata.finish(status)
+
+        return status
+
+
+def _train(cfg: TrainConfig) -> str:
+    """Internal training loop."""
+    out = Path(cfg.out_dir)
 
     if (out / "done.json").exists():
         print(f"[train] {out} już ukończony - pomijam")
@@ -102,18 +125,60 @@ def train(cfg: TrainConfig) -> str:
     next_milestone = 0
     ms = sorted(cfg.milestones)
 
+    last_eval = {"steps": -1}
+    window_moves = []
+    window_wins = []
+
     ckpt_path = out / "ckpt.pkl"
+
     if cfg.resume and ckpt_path.exists():
         ck = load_pickle(ckpt_path)
+
+        if "log_offsets" not in ck:
+            raise SystemExit(
+                f"Legacy checkpoint without CSV offsets: {ckpt_path}. "
+                "Keep this run and use a new output directory."
+            )
+
         agent.load_state_dict(ck["agent"])
         rng.bit_generator.state = ck["rng_state"]
+
         wall_before = ck["wall_s"]
         next_milestone = ck["next_milestone"]
-        print(f"[train] wznowiono: episodes={agent.episodes} env_steps={agent.env_steps}")
-    elif not cfg.resume and ckpt_path.exists():
-        raise SystemExit(f"{ckpt_path} istnieje - użyj --resume albo innego --out-dir")
 
-    write_json_atomic({**asdict(cfg), "git_rev": _git_rev()}, out / "config.json")
+        last_eval["steps"] = ck["last_eval_steps"]
+        window_moves = ck["window_moves"]
+        window_wins = ck["window_wins"]
+
+        restore_csv(
+            out / "train.csv",
+            ck["log_offsets"]["train"],
+        )
+
+        restore_csv(
+            out / "eval.csv",
+            ck["log_offsets"]["eval"],
+        )
+
+        print(
+            f"[train] resumed: episodes={agent.episodes}, "
+            f"env_steps={agent.env_steps}"
+        )
+
+    elif not cfg.resume and ckpt_path.exists():
+        raise SystemExit(
+            f"{ckpt_path} already exists. "
+            "Use --resume or a different output directory."
+        )
+
+    elif any(
+            (out / name).exists()
+            for name in ("train.csv", "eval.csv", "final.pkl")
+    ):
+        raise SystemExit(
+            f"Training artifacts exist without a checkpoint: {out}. "
+            "Use a different output directory."
+        )
 
     train_log = CsvLogger(out / "train.csv", TRAIN_FIELDS)
     eval_log = CsvLogger(out / "eval.csv", EVAL_FIELDS)
@@ -126,10 +191,25 @@ def train(cfg: TrainConfig) -> str:
         return wall_before + (time.monotonic() - t0)
 
     def save_ckpt():
-        save_pickle_atomic({"agent": agent.state_dict(), "rng_state": rng.bit_generator.state,
-                            "wall_s": wall(), "next_milestone": next_milestone}, ckpt_path)
+        log_offsets = {
+            "train": train_log.checkpoint_offset(),
+            "eval": eval_log.checkpoint_offset(),
+        }
 
-    last_eval = {"steps": -1}
+        save_pickle_atomic(
+            {
+                "checkpoint_version": 2,
+                "agent": agent.state_dict(),
+                "rng_state": rng.bit_generator.state,
+                "wall_s": wall(),
+                "next_milestone": next_milestone,
+                "last_eval_steps": last_eval["steps"],
+                "window_moves": list(window_moves),
+                "window_wins": list(window_wins),
+                "log_offsets": log_offsets,
+            },
+            ckpt_path,
+        )
 
     def evaluate(tag_steps: int):
         if last_eval["steps"] == agent.env_steps:   # ten sam stan już ewaluowany (np. milestone = koniec)
@@ -144,7 +224,10 @@ def train(cfg: TrainConfig) -> str:
                               "n_states": agent.n_states, **row})
         print(f"[eval] env_steps={agent.env_steps} (punkt {tag_steps})", flush=True)
 
-    window_moves, window_wins, last_ckpt = [], [], time.monotonic()
+    if not ckpt_path.exists():
+        save_ckpt()
+
+    last_ckpt = time.monotonic()
     status = "done"
     decay_steps = max(1.0, cfg.eps_decay_frac * cfg.max_env_steps)
     episodes_this_run = 0
@@ -181,14 +264,35 @@ def train(cfg: TrainConfig) -> str:
             status = "stopped"
             break
 
-    save_ckpt()
     if status == "done":
-        save_pickle_atomic(agent.state_dict(), out / "final.pkl")
+        save_pickle_atomic(
+            agent.state_dict(),
+            out / "final.pkl",
+        )
+
         evaluate(agent.env_steps)
-        write_json_atomic({"env_steps": agent.env_steps, "episodes": agent.episodes,
-                           "wall_s": wall(), "n_states": agent.n_states}, out / "done.json")
+
+        save_ckpt()
+
+        write_json_atomic(
+            {
+                "env_steps": agent.env_steps,
+                "episodes": agent.episodes,
+                "wall_s": wall(),
+                "n_states": agent.n_states,
+            },
+            out / "done.json",
+        )
+
     else:
-        print(f"[train] przerwano na env_steps={agent.env_steps}; wznów z --resume", flush=True)
+        save_ckpt()
+
+        print(
+            f"[train] stopped at env_steps={agent.env_steps}; "
+            "use --resume",
+            flush=True,
+        )
+
     train_log.close()
     eval_log.close()
     return status

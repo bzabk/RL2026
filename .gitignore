@@ -16,3 +16,13 @@ htmlcov/
 *.pth
 *.ckpt
 .idea/
+
+
+# Personal configuration
+.env
+.env.*
+!.env.example
+
+# Experiment outputs
+outputs/
+logs/

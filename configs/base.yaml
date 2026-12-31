@@ -1,0 +1,19 @@
+boards: [4x4, 6x8, 8x10]
+
+training:
+  algo: tabular_q
+  gate_size: 2
+
+  alpha: 0.1
+  gamma: 0.99
+
+  eps_start: 1.0
+  eps_end: 0.05
+  eps_decay_frac: 0.5
+
+  greedy_frac: 0.5
+
+  eval_opening_moves: 2
+
+  log_every: 1000
+  ckpt_every_s: 60
