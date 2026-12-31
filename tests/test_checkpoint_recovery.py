@@ -52,7 +52,7 @@ def test_resume_recovers_consistent_csv_logs(tmp_path):
     ) == "stopped"
 
     # Simulate writes that were not committed to a checkpoint.
-    for filename in ("train.csv", "eval.csv"):
+    for filename in ("train.csv", "eval.csv", "metrics.csv"):
         with (resumed / filename).open("a") as file:
             file.write("uncommitted,invalid,row\n")
 
@@ -60,7 +60,7 @@ def test_resume_recovers_consistent_csv_logs(tmp_path):
         make_config(resumed, resume=True)
     ) == "done"
 
-    for filename in ("train.csv", "eval.csv"):
+    for filename in ("train.csv", "eval.csv", "metrics.csv"):
         assert read_metrics(
             straight / filename
         ) == read_metrics(

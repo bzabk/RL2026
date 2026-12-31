@@ -30,6 +30,13 @@ class TabularQAgent:
     def n_states(self) -> int:
         return len(self.q)
 
+    def metrics(self) -> dict[str, int | float]:
+        return {
+            "q_table_states": self.n_states,
+            "gradient_updates": 0,
+            "simulated_steps": 0,
+        }
+
     # ---------------------------------------------------------------- Q-tablica
     def _row(self, game, key: bytes) -> np.ndarray:
         q = self.q.get(key)

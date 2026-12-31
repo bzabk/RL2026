@@ -33,6 +33,7 @@ from ..utils.io import (
 from .run_state import prepare_run, run_lock
 from .train_config import TrainConfig
 from .metadata import RunMetadata
+from .agent_metrics import METRIC_FIELDS, collect_agent_metrics
 
 TRAIN_FIELDS = ["episodes", "env_steps", "decisions", "eps", "avg_moves", "train_win_rate",
                 "n_states", "wall_s"]
@@ -160,6 +161,11 @@ def _train(cfg: TrainConfig) -> str:
             ck["log_offsets"]["eval"],
         )
 
+        restore_csv(
+            out / "metrics.csv",
+            ck["log_offsets"].get("metrics", 0),
+        )
+
         print(
             f"[train] resumed: episodes={agent.episodes}, "
             f"env_steps={agent.env_steps}"
@@ -173,7 +179,7 @@ def _train(cfg: TrainConfig) -> str:
 
     elif any(
             (out / name).exists()
-            for name in ("train.csv", "eval.csv", "final.pkl")
+            for name in ("train.csv", "eval.csv", "metrics.csv", "final.pkl")
     ):
         raise SystemExit(
             f"Training artifacts exist without a checkpoint: {out}. "
@@ -182,6 +188,7 @@ def _train(cfg: TrainConfig) -> str:
 
     train_log = CsvLogger(out / "train.csv", TRAIN_FIELDS)
     eval_log = CsvLogger(out / "eval.csv", EVAL_FIELDS)
+    metric_log = CsvLogger(out / "metrics.csv", METRIC_FIELDS)
     opponents = [RandomOpponent(), GreedyOpponent()]
     eval_opponents = [RandomOpponent(), GreedyOpponent()]
     stop = _StopFlag()
@@ -190,10 +197,29 @@ def _train(cfg: TrainConfig) -> str:
     def wall() -> float:
         return wall_before + (time.monotonic() - t0)
 
+    def log_metrics(phase: str):
+        metrics = collect_agent_metrics(agent)
+
+        common = {
+            "episodes": agent.episodes,
+            "env_steps": agent.env_steps,
+            "decisions": agent.decisions,
+            "wall_s": round(wall(), 2),
+            "phase": phase,
+        }
+
+        for name, value in metrics.items():
+            metric_log.log({
+                **common,
+                "metric": name,
+                "value": value,
+            })
+
     def save_ckpt():
         log_offsets = {
             "train": train_log.checkpoint_offset(),
             "eval": eval_log.checkpoint_offset(),
+            "metrics": metric_log.checkpoint_offset(),
         }
 
         save_pickle_atomic(
@@ -222,6 +248,8 @@ def _train(cfg: TrainConfig) -> str:
                               "episodes": agent.episodes, "env_steps": agent.env_steps,
                               "decisions": agent.decisions, "train_wall_s": round(wall(), 2),
                               "n_states": getattr(agent, "n_states", None), **row})
+        log_metrics("eval")
+
         print(f"[eval] env_steps={agent.env_steps} (punkt {tag_steps})", flush=True)
 
     if not ckpt_path.exists():
@@ -247,6 +275,7 @@ def _train(cfg: TrainConfig) -> str:
                            "avg_moves": round(float(np.mean(window_moves)), 2),
                            "train_win_rate": round(float(np.mean(window_wins)), 4),
                            "n_states": getattr(agent, "n_states", None), "wall_s": round(wall(), 1)})
+            log_metrics("train")
             window_moves, window_wins = [], []
 
         while next_milestone < len(ms) and agent.env_steps >= ms[next_milestone]:
@@ -295,4 +324,5 @@ def _train(cfg: TrainConfig) -> str:
 
     train_log.close()
     eval_log.close()
+    metric_log.close()
     return status
