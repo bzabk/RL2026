@@ -19,7 +19,10 @@ for variable in (
     os.environ.setdefault(variable, "1")
 
 from paper_soccer.training.config import load_experiment
-from paper_soccer.training.experiment import build_plan
+from paper_soccer.training.experiment import (
+    build_plan,
+    write_snapshot,
+)
 from paper_soccer.training.runner import TrainConfig, train
 
 
@@ -173,6 +176,11 @@ def main() -> int:
         help="Print the resolved experiment directory",
     )
 
+    mode.add_argument(
+        "--snapshot",
+        help="Save a self-contained experiment configuration",
+    )
+
     args = parser.parse_args()
 
     if args.jobs < 1:
@@ -192,6 +200,16 @@ def main() -> int:
         time_limit_min=args.time_limit_min,
         resume=not args.no_resume,
     )
+
+    if args.snapshot is not None:
+        write_snapshot(
+            experiment,
+            plan,
+            args.snapshot,
+        )
+
+        print(f"Snapshot saved: {args.snapshot}")
+        return 0
 
     if args.count:
         print(plan.n_runs)

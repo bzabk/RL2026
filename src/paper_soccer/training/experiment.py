@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
+import yaml
 
 from ..agents import AGENTS
 from .config import ExperimentConfig
@@ -81,3 +82,31 @@ def build_plan(
         directory=directory,
         runs=tuple(runs),
     )
+
+def write_snapshot(
+    experiment: ExperimentConfig,
+    plan: ExperimentPlan,
+    path: str | Path,
+) -> None:
+    """Save a self-contained experiment configuration."""
+    parameters = experiment_parameters(plan.runs[0])
+
+    parameters.pop("board")
+    parameters.pop("seed")
+
+    snapshot = {
+        "name": experiment.name,
+        "boards": list(experiment.boards),
+        "seeds": list(experiment.seeds),
+        "training": parameters,
+    }
+
+    path = Path(path)
+
+    # Never overwrite an existing submission snapshot.
+    with path.open("x", encoding="utf-8") as file:
+        yaml.safe_dump(
+            snapshot,
+            file,
+            sort_keys=False,
+        )
