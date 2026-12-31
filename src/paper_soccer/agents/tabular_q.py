@@ -54,6 +54,9 @@ class TabularQAgent:
             return int(rng.choice(game.legal_actions()))
         return argmax_random_tiebreak(q, rng)
 
+    def knows_state(self, game) -> bool:
+        return game.state_key() in self.q
+
     def _act_eps(self, game, q, rng, eps: float) -> int:
         if rng.random() < eps:
             return int(rng.choice(game.legal_actions()))
