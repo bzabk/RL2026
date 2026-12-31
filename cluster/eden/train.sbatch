@@ -21,13 +21,13 @@ STEPS=${4:-1000000}
 
 # katalog, z którego zrobiono sbatch (korzeń repo); katalog slurm_logs musi istnieć przed sbatch
 cd "$SLURM_SUBMIT_DIR"
-source "$HOME/venvs/paper-soccer/bin/activate"
+source cluster/env.sh
 
 OUT="results/${ALGO}_${BOARD}_s${SEED}"
 
 # --resume: jeśli job był przerwany/uciął go limit czasu, ponowny sbatch dokończy od checkpointu.
 # --time-limit-min: zapis checkpointu i czyste wyjście ~10 min przed limitem Slurma (2h = 120 min).
-python scripts/train.py \
+uv run --no-sync python scripts/train.py \
     --algo "$ALGO" --board "$BOARD" --seed "$SEED" \
     --max-env-steps "$STEPS" \
     --out-dir "$OUT" --resume --time-limit-min 110 \

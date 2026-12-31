@@ -1,9 +1,18 @@
 #!/usr/bin/env bash
-# Jednorazowo, NA WĘŹLE LOGOWANIA (ma dostęp do pip). Węzły obliczeniowe tylko aktywują gotowe venv.
-# (Czy węzły obliczeniowe mają internet - dokumentacja Edena nie mówi, więc instalujemy z góry.)
+
 set -euo pipefail
-python3 -m venv "$HOME/venvs/paper-soccer"
-source "$HOME/venvs/paper-soccer/bin/activate"
-pip install --upgrade pip
-pip install -e ".[dev]"
-python -c "import paper_soccer, numpy; print('OK, numpy', numpy.__version__)"
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT"
+
+source cluster/env.sh
+
+command -v uv >/dev/null || {
+    echo "Error: uv is not installed." >&2
+    exit 1
+}
+
+uv sync --locked --extra dev
+
+uv run --no-sync python -c \
+    "import paper_soccer, numpy; print('Environment OK, NumPy:', numpy.__version__)"
