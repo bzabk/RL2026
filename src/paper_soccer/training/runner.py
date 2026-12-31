@@ -15,7 +15,7 @@ from __future__ import annotations
 import signal
 import subprocess
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +25,7 @@ from ..evaluation.arena import evaluate_vs
 from ..game import PaperSoccerGame, parse_board
 from ..opponents import GreedyOpponent, RandomOpponent, make_opponent
 from ..utils.io import CsvLogger, load_pickle, save_pickle_atomic, write_json_atomic
+from .run_state import prepare_run, run_lock
 
 TRAIN_FIELDS = ["episodes", "env_steps", "decisions", "eps", "avg_moves", "train_win_rate",
                 "n_states", "wall_s"]
@@ -86,9 +87,17 @@ class _StopFlag:
 
 
 def train(cfg: TrainConfig) -> str:
-    """Zwraca 'done' albo 'stopped' (przerwano - uruchom ponownie z resume=True)."""
+    """Run training with exclusive access to its output directory."""
     out = Path(cfg.out_dir)
-    out.mkdir(parents=True, exist_ok=True)
+
+    with run_lock(out):
+        prepare_run(out, cfg, _git_rev())
+        return _train(cfg)
+
+
+def _train(cfg: TrainConfig) -> str:
+    """Internal training loop."""
+    out = Path(cfg.out_dir)
 
     if (out / "done.json").exists():
         print(f"[train] {out} już ukończony - pomijam")
@@ -113,7 +122,6 @@ def train(cfg: TrainConfig) -> str:
     elif not cfg.resume and ckpt_path.exists():
         raise SystemExit(f"{ckpt_path} istnieje - użyj --resume albo innego --out-dir")
 
-    write_json_atomic({**asdict(cfg), "git_rev": _git_rev()}, out / "config.json")
 
     train_log = CsvLogger(out / "train.csv", TRAIN_FIELDS)
     eval_log = CsvLogger(out / "eval.csv", EVAL_FIELDS)
