@@ -19,7 +19,7 @@ src/paper_soccer/
 scripts/
 ├── train.py             # punkt wejścia (--algo --board --seed ...)
 └── play_demo.py         # podgląd partii ASCII
-cluster/eden/            # setup, Slurm, sync
+cluster/            # setup, Slurm, sync
 tests/                   # pytest; fixtures/golden_games.json = partie nagrane na ORYGINALNYM env.py
 ```
 
@@ -34,7 +34,7 @@ uv run python scripts/play_demo.py --board 4x4 --seed 1
 
 ## Eden (Slurm)
 
-See [Eden setup and training](cluster/eden/README.md).
+See [Eden setup and training](cluster/README.md).
 
 ## Co jest w katalogu runu (`results/<algo>_<board>_s<seed>/`)
 
