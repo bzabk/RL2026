@@ -32,6 +32,7 @@ from ..utils.io import (
 )
 from .run_state import prepare_run, run_lock
 from .train_config import TrainConfig
+from .metadata import RunMetadata
 
 TRAIN_FIELDS = ["episodes", "env_steps", "decisions", "eps", "avg_moves", "train_win_rate",
                 "n_states", "wall_s"]
@@ -65,12 +66,47 @@ class _StopFlag:
 
 
 def train(cfg: TrainConfig) -> str:
-    """Run training with exclusive access to its output directory."""
+    """Execute training and record reproducibility metadata."""
     out = Path(cfg.out_dir)
 
     with run_lock(out):
-        prepare_run(out, cfg, _git_rev())
-        return _train(cfg)
+        git_rev = _git_rev()
+
+        prepare_run(out, cfg, git_rev)
+
+        # Completed runs remain unchanged.
+        if (out / "done.json").exists():
+            return _train(cfg)
+
+        metadata = RunMetadata(out, git_rev)
+
+        try:
+            status = _train(cfg)
+
+        except BaseException as exc:
+            status = (
+                "interrupted"
+                if isinstance(exc, KeyboardInterrupt)
+                else "failed"
+            )
+
+            try:
+                metadata.finish(
+                    status,
+                    error_type=type(exc).__name__,
+                )
+            except OSError as metadata_error:
+                print(
+                    "[metadata] Failed to save attempt status: "
+                    f"{metadata_error}",
+                    flush=True,
+                )
+
+            raise
+
+        metadata.finish(status)
+
+        return status
 
 
 def _train(cfg: TrainConfig) -> str:
