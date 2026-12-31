@@ -52,5 +52,40 @@ class CsvLogger:
         self._w.writerow(row)
         self._f.flush()
 
+    def checkpoint_offset(self) -> int:
+        """Flush the CSV and return its committed size in bytes."""
+        self._f.flush()
+        os.fsync(self._f.fileno())
+
+        return os.fstat(self._f.fileno()).st_size
+
     def close(self) -> None:
         self._f.close()
+
+def restore_csv(path: Path, offset: int) -> None:
+    """Restore a CSV file to its last committed checkpoint offset."""
+    path = Path(path)
+
+    if type(offset) is not int or offset < 0:
+        raise ValueError(f"Invalid CSV checkpoint offset: {offset}")
+
+    if not path.exists():
+        if offset == 0:
+            return
+
+        raise ValueError(
+            f"Missing CSV file required by checkpoint: {path}"
+        )
+
+    with path.open("r+b") as file:
+        size = os.fstat(file.fileno()).st_size
+
+        if size < offset:
+            raise ValueError(
+                f"CSV file is shorter than its checkpoint: {path}"
+            )
+
+        if size > offset:
+            file.truncate(offset)
+            file.flush()
+            os.fsync(file.fileno())

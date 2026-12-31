@@ -24,7 +24,13 @@ from ..agents import make_agent
 from ..evaluation.arena import evaluate_vs
 from ..game import PaperSoccerGame, parse_board
 from ..opponents import GreedyOpponent, RandomOpponent, make_opponent
-from ..utils.io import CsvLogger, load_pickle, save_pickle_atomic, write_json_atomic
+from ..utils.io import (
+    CsvLogger,
+    load_pickle,
+    restore_csv,
+    save_pickle_atomic,
+    write_json_atomic,
+)
 from .run_state import prepare_run, run_lock
 
 TRAIN_FIELDS = ["episodes", "env_steps", "decisions", "eps", "avg_moves", "train_win_rate",
@@ -111,17 +117,60 @@ def _train(cfg: TrainConfig) -> str:
     next_milestone = 0
     ms = sorted(cfg.milestones)
 
+    last_eval = {"steps": -1}
+    window_moves = []
+    window_wins = []
+
     ckpt_path = out / "ckpt.pkl"
+
     if cfg.resume and ckpt_path.exists():
         ck = load_pickle(ckpt_path)
+
+        if "log_offsets" not in ck:
+            raise SystemExit(
+                f"Legacy checkpoint without CSV offsets: {ckpt_path}. "
+                "Keep this run and use a new output directory."
+            )
+
         agent.load_state_dict(ck["agent"])
         rng.bit_generator.state = ck["rng_state"]
+
         wall_before = ck["wall_s"]
         next_milestone = ck["next_milestone"]
-        print(f"[train] wznowiono: episodes={agent.episodes} env_steps={agent.env_steps}")
-    elif not cfg.resume and ckpt_path.exists():
-        raise SystemExit(f"{ckpt_path} istnieje - użyj --resume albo innego --out-dir")
 
+        last_eval["steps"] = ck["last_eval_steps"]
+        window_moves = ck["window_moves"]
+        window_wins = ck["window_wins"]
+
+        restore_csv(
+            out / "train.csv",
+            ck["log_offsets"]["train"],
+        )
+
+        restore_csv(
+            out / "eval.csv",
+            ck["log_offsets"]["eval"],
+        )
+
+        print(
+            f"[train] resumed: episodes={agent.episodes}, "
+            f"env_steps={agent.env_steps}"
+        )
+
+    elif not cfg.resume and ckpt_path.exists():
+        raise SystemExit(
+            f"{ckpt_path} already exists. "
+            "Use --resume or a different output directory."
+        )
+
+    elif any(
+            (out / name).exists()
+            for name in ("train.csv", "eval.csv", "final.pkl")
+    ):
+        raise SystemExit(
+            f"Training artifacts exist without a checkpoint: {out}. "
+            "Use a different output directory."
+        )
 
     train_log = CsvLogger(out / "train.csv", TRAIN_FIELDS)
     eval_log = CsvLogger(out / "eval.csv", EVAL_FIELDS)
@@ -134,10 +183,25 @@ def _train(cfg: TrainConfig) -> str:
         return wall_before + (time.monotonic() - t0)
 
     def save_ckpt():
-        save_pickle_atomic({"agent": agent.state_dict(), "rng_state": rng.bit_generator.state,
-                            "wall_s": wall(), "next_milestone": next_milestone}, ckpt_path)
+        log_offsets = {
+            "train": train_log.checkpoint_offset(),
+            "eval": eval_log.checkpoint_offset(),
+        }
 
-    last_eval = {"steps": -1}
+        save_pickle_atomic(
+            {
+                "checkpoint_version": 2,
+                "agent": agent.state_dict(),
+                "rng_state": rng.bit_generator.state,
+                "wall_s": wall(),
+                "next_milestone": next_milestone,
+                "last_eval_steps": last_eval["steps"],
+                "window_moves": list(window_moves),
+                "window_wins": list(window_wins),
+                "log_offsets": log_offsets,
+            },
+            ckpt_path,
+        )
 
     def evaluate(tag_steps: int):
         if last_eval["steps"] == agent.env_steps:   # ten sam stan już ewaluowany (np. milestone = koniec)
@@ -152,7 +216,10 @@ def _train(cfg: TrainConfig) -> str:
                               "n_states": agent.n_states, **row})
         print(f"[eval] env_steps={agent.env_steps} (punkt {tag_steps})", flush=True)
 
-    window_moves, window_wins, last_ckpt = [], [], time.monotonic()
+    if not ckpt_path.exists():
+        save_ckpt()
+
+    last_ckpt = time.monotonic()
     status = "done"
     decay_steps = max(1.0, cfg.eps_decay_frac * cfg.max_env_steps)
     episodes_this_run = 0
@@ -189,14 +256,35 @@ def _train(cfg: TrainConfig) -> str:
             status = "stopped"
             break
 
-    save_ckpt()
     if status == "done":
-        save_pickle_atomic(agent.state_dict(), out / "final.pkl")
+        save_pickle_atomic(
+            agent.state_dict(),
+            out / "final.pkl",
+        )
+
         evaluate(agent.env_steps)
-        write_json_atomic({"env_steps": agent.env_steps, "episodes": agent.episodes,
-                           "wall_s": wall(), "n_states": agent.n_states}, out / "done.json")
+
+        save_ckpt()
+
+        write_json_atomic(
+            {
+                "env_steps": agent.env_steps,
+                "episodes": agent.episodes,
+                "wall_s": wall(),
+                "n_states": agent.n_states,
+            },
+            out / "done.json",
+        )
+
     else:
-        print(f"[train] przerwano na env_steps={agent.env_steps}; wznów z --resume", flush=True)
+        save_ckpt()
+
+        print(
+            f"[train] stopped at env_steps={agent.env_steps}; "
+            "use --resume",
+            flush=True,
+        )
+
     train_log.close()
     eval_log.close()
     return status
