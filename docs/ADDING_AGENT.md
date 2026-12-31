@@ -281,47 +281,47 @@ uv sync --locked --extra dev --group plots
 Preview the experiment:
 
 ```bash
-uv run --no-sync scripts/run_experiment.py \\
-    configs/experiments/my_agent_quick.yaml \\
-    --output-dir results \\
+uv run --no-sync scripts/run_experiment.py \
+    configs/experiments/my_agent_quick.yaml \
+    --output-dir results \
     --dry-run
 ```
 
 Run one small CPU task:
 
 ```bash
-uv run --no-sync scripts/run_experiment.py \\
-    configs/experiments/my_agent_quick.yaml \\
-    --output-dir results \\
-    --device cpu \\
+uv run --no-sync scripts/run_experiment.py \
+    configs/experiments/my_agent_quick.yaml \
+    --output-dir results \
+    --device cpu \
     --task-id 0
 ```
 
 Compute the experiment output directory:
 
 ```bash
-RESULT_DIR="$(uv run --no-sync scripts/run_experiment.py \\
-    configs/experiments/my_agent_quick.yaml \\
-    --output-dir results \\
+RESULT_DIR="$(uv run --no-sync scripts/run_experiment.py \
+    configs/experiments/my_agent_quick.yaml \
+    --output-dir results \
     --print-output-dir)"
 ```
 
 Generate learning curves:
 
 ```bash
-uv run --no-sync scripts/plot_checkpoint.py \\
-    --results "$RESULT_DIR" \\
-    --algo my_agent \\
-    --boards 4x4 \\
+uv run --no-sync scripts/plot_checkpoint.py \
+    --results "$RESULT_DIR" \
+    --algo my_agent \
+    --boards 4x4 \
     --seeds 0
 ```
 
 Visualize a trained model:
 
 ```bash
-uv run --no-sync scripts/play_visual.py \\
-    --board 4x4 \\
-    --player1 "$RESULT_DIR/my_agent_4x4_s0/final.pkl" \\
+uv run --no-sync scripts/play_visual.py \
+    --board 4x4 \
+    --player1 "$RESULT_DIR/my_agent_4x4_s0/final.pkl" \
     --player2 greedy
 ```
 
@@ -332,11 +332,11 @@ See [Eden workflow](../cluster/EDEN.md) for the initial setup.
 Preview a CPU submission on Eden:
 
 ```bash
-bash cluster/submit.sh \\
-    00:15:00 \\
-    configs/experiments/my_agent_quick.yaml \\
-    --profile cpu \\
-    --task-id 0 \\
+bash cluster/submit.sh \
+    00:15:00 \
+    configs/experiments/my_agent_quick.yaml \
+    --profile cpu \
+    --task-id 0 \
     --dry-run
 ```
 

@@ -154,3 +154,32 @@ def test_unknown_model_without_config(tmp_path):
 
     with pytest.raises(ValueError, match="config.json"):
         load_agent(path, (4, 4))
+
+
+@pytest.mark.parametrize("filename", ["final.pkl", "milestone_1000.pkl"])
+def test_raw_agent_state_is_not_unwrapped(monkeypatch, tmp_path, filename):
+    class DummyAgent:
+        def load_state_dict(self, state):
+            self.state = state
+
+    monkeypatch.setitem(
+        AGENTS,
+        "dummy_agent",
+        lambda cfg: DummyAgent(),
+    )
+
+    write_config(tmp_path, TrainConfig(algo="dummy_agent"))
+
+    state = {
+        "agent": {"weights": [1.0, 2.0]},
+        "rng_state": {"seed": 42},
+        "checkpoint_version": 1,
+    }
+
+    path = tmp_path / filename
+
+    save_pickle_atomic(state, path)
+
+    loaded, _ = load_agent(path, (4, 4))
+
+    assert loaded.state == state

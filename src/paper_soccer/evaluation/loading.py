@@ -52,11 +52,19 @@ def load_agent(
     if not isinstance(state, dict):
         raise ValueError("Invalid model checkpoint")
 
-    # Support both final models and complete training checkpoints.
+    # Distinguish the runner envelope from arbitrary agent state dictionaries.
+    runner_keys = {
+        "checkpoint_version",
+        "rng_state",
+        "log_offsets",
+        "next_milestone",
+        "last_eval_steps",
+        "wall_s",
+    }
+
     if "agent" in state and (
-        "checkpoint_version" in state
-        or "rng_state" in state
-        or path.name == "ckpt.pkl"
+        path.name == "ckpt.pkl"
+        or runner_keys.issubset(state)
     ):
         state = state["agent"]
 
