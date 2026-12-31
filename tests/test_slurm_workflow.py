@@ -79,6 +79,7 @@ def test_slurm_dry_run():
     assert "Array: 0-2%2" in result.stdout
     assert "GPUs per task: 0" in result.stdout
     assert "Training time limit: 13 minutes" in result.stdout
+    assert "Device: cpu" in result.stdout
 
 
 def test_slurm_invalid_time():
@@ -124,6 +125,7 @@ def test_gpu_profile_dry_run():
     assert "Memory per task: 16G" in result.stdout
     assert "GPUs per task: 1" in result.stdout
     assert "not GPU-capable" in result.stdout
+    assert "Device: cuda" in result.stdout
 
 
 def test_gpu_profile_overrides():

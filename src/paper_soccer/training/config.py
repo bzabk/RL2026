@@ -65,6 +65,7 @@ def load_experiment(path: str | Path) -> ExperimentConfig:
         "board",
         "seed",
         "out_dir",
+        "device",
         "resume",
         "time_limit_min",
         "stop_after_episodes",
@@ -79,6 +80,16 @@ def load_experiment(path: str | Path) -> ExperimentConfig:
     if unknown_training:
         raise ValueError(
             f"Unknown training parameters: {unknown_training}"
+        )
+
+    extra = training.get("extra", {})
+
+    if not isinstance(extra, dict) or not all(
+        isinstance(key, str) for key in extra
+    ):
+        raise ValueError(
+            "training.extra must be a mapping "
+            "with string keys"
         )
 
     name = merged["name"]

@@ -1,21 +1,66 @@
-"""Wspólny interfejs agentów.
+"""Common interfaces for agents and training policies."""
 
-Każdy agent (też przeciwnicy z ``opponents.py``) ma:
-
-    act(game, rng, deterministic=True) -> int     # indeks LEGALNEJ akcji 0..7
-
-Agenci uczący się dodatkowo mają (używa ich ``training/runner.py``):
-
-    train_episode(game, opponent, side, rng, eps) -> dict   # statystyki epizodu
-    state_dict() / load_state_dict(d)                       # zapis / wznowienie
-    n_states (property, opcjonalnie)                        # do logów
-"""
 from __future__ import annotations
+
+from typing import Protocol, TypedDict, runtime_checkable, TYPE_CHECKING
 
 import numpy as np
 
+if TYPE_CHECKING:
+    from ..game import PaperSoccerGame
 
-def argmax_random_tiebreak(values: np.ndarray, rng) -> int:
-    """argmax z losowym rozstrzyganiem remisów (przez przekazany rng)."""
+
+class EpisodeStats(TypedDict):
+    moves: int
+    win: int
+
+
+@runtime_checkable
+class Policy(Protocol):
+    """Policy capable of selecting legal actions."""
+
+    def act(
+        self,
+        game: PaperSoccerGame,
+        rng: np.random.Generator,
+        deterministic: bool = True,
+    ) -> int:
+        ...
+
+
+@runtime_checkable
+class TrainableAgent(Policy, Protocol):
+    """Common contract for trainable reinforcement learning agents."""
+
+    env_steps: int
+    decisions: int
+    episodes: int
+
+    def train_episode(
+        self,
+        game: PaperSoccerGame,
+        opponent: Policy,
+        side: int,
+        rng: np.random.Generator,
+        eps: float,
+    ) -> EpisodeStats:
+        ...
+
+    def state_dict(self) -> dict:
+        ...
+
+    def load_state_dict(self, state: dict) -> None:
+        ...
+
+
+def argmax_random_tiebreak(
+    values: np.ndarray,
+    rng: np.random.Generator,
+) -> int:
+    """Return argmax with random tie-breaking."""
+
     best = values.max()
-    return int(rng.choice(np.flatnonzero(values == best)))
+
+    return int(
+        rng.choice(np.flatnonzero(values == best))
+    )

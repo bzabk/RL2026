@@ -19,38 +19,9 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from paper_soccer.agents.tabular_q import TabularQAgent
+from paper_soccer.evaluation.loading import load_player
+from paper_soccer.training.devices import DEVICE_CHOICES
 from paper_soccer.game import ACTION_MAP, PaperSoccerGame, parse_board
-from paper_soccer.opponents import GreedyOpponent, RandomOpponent
-from paper_soccer.utils.io import load_pickle
-
-
-def load_player(spec: str, board: tuple[int, int], gate_size: int):
-    """Return an agent and a readable label. Load only trusted local pickles."""
-    if spec == "random":
-        return RandomOpponent(), "Random"
-    if spec == "greedy":
-        return GreedyOpponent(), "Greedy"
-    path = Path(spec)
-    if not path.is_file():
-        raise ValueError(f"Model file not found: {path}")
-    config_path = path.parent / "config.json"
-    if config_path.is_file():
-        config = json.loads(config_path.read_text(encoding="utf-8"))
-        if "board" in config and parse_board(config["board"]) != board:
-            raise ValueError(f"{path}: trained on {config['board']}, not {board[0]}x{board[1]}")
-        if "gate_size" in config and config["gate_size"] != gate_size:
-            raise ValueError(f"{path}: model uses gate size {config['gate_size']}")
-        if config.get("algo", "tabular_q") != "tabular_q":
-            raise ValueError("This version supports Tabular Q-learning checkpoints only.")
-    state = load_pickle(path)
-    if isinstance(state, dict) and "agent" in state:
-        state = state["agent"]  # ckpt.pkl, rather than final.pkl / milestone_*.pkl
-    if not isinstance(state, dict) or "q" not in state:
-        raise ValueError(f"{path}: not a supported Tabular Q-learning checkpoint")
-    agent = TabularQAgent()
-    agent.load_state_dict(state)
-    return agent, f"Q-learning · {path.parent.name}/{path.name}"
 
 
 def xy(pos):
@@ -80,8 +51,10 @@ def record_game(game, players, labels, seed: int):
         start = xy(game.cur_pos)
         agent = players[actor]
         known = None
-        if isinstance(agent, TabularQAgent):
-            known = game.state_key() in agent.q
+        knows_state = getattr(agent, "knows_state", None)
+
+        if callable(knows_state):
+            known = bool(knows_state(game))
         action = int(agent.act(game, rng, deterministic=True))
         _, _, done, nxt = game.step(action, copy_grid=False)
         moves.append({"actor": int(actor), "start": start, "end": xy(game.cur_pos),
@@ -170,6 +143,11 @@ def main():
     p.add_argument("--board", default="4x4")
     p.add_argument("--gate-size", type=int, default=2)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument(
+        "--device",
+        choices=DEVICE_CHOICES,
+        default="cpu",
+    )
     p.add_argument("--player1", default=None, help="random, greedy, or a trusted model .pkl; starts and attacks down")
     p.add_argument("--player2", default="random", help="random, greedy, or a trusted model .pkl; attacks up")
     p.add_argument("--agent", help="shortcut for --player1 MODEL (compatible with play_demo.py)")
@@ -183,10 +161,10 @@ def main():
         if min(board) < 2 or a.gate_size <= 0 or a.gate_size >= min(board):
             raise ValueError("Use an even positive board and a positive gate smaller than both dimensions.")
         game = PaperSoccerGame(*board, a.gate_size)
-        first, label1 = load_player(a.agent or a.player1 or "greedy", board, a.gate_size)
-        second, label2 = load_player(a.player2, board, a.gate_size)
+        first, label1 = load_player(a.agent or a.player1 or "greedy", board, a.gate_size, a.device)
+        second, label2 = load_player(a.player2, board, a.gate_size, a.device)
         data = record_game(game, {-1: first, 1: second}, {-1: label1, 1: label2}, a.seed)
-    except (ValueError, KeyError, TypeError, OSError) as exc:
+    except (ValueError, KeyError, TypeError, OSError, RuntimeError, ImportError) as exc:
         p.error(str(exc))
     path = (a.output or Path(f"results/replays/replay_{board[0]}x{board[1]}_s{a.seed}.html")).resolve()
     write_replay(data, path)

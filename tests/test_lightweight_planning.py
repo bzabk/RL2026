@@ -27,20 +27,20 @@ CONFIG = (
         "--gpu-capable",
     ],
 )
-def test_planning_does_not_import_numpy(mode, tmp_path):
+def test_planning_does_not_import_numerical_libraries(mode, tmp_path):
     code = """
 import importlib.abc
 import runpy
 import sys
 
 
-class BlockNumPy(importlib.abc.MetaPathFinder):
+class BlockNumericalLibraries(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname == "numpy" or fullname.startswith("numpy."):
-            raise ImportError("NumPy is unavailable")
+        if fullname.split(".")[0] in {"numpy", "torch"}:
+            raise ImportError(f"{fullname} is unavailable")
 
 
-sys.meta_path.insert(0, BlockNumPy())
+sys.meta_path.insert(0, BlockNumericalLibraries())
 
 sys.argv = sys.argv[1:]
 

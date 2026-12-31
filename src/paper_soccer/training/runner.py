@@ -12,6 +12,7 @@ Układ katalogu runu (``out_dir``)::
 """
 from __future__ import annotations
 
+from dataclasses import replace
 import signal
 import subprocess
 import time
@@ -19,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..agents import make_agent
+from ..agents import make_agent, resolve_agent_device
 from ..evaluation.arena import evaluate_vs
 from ..game import PaperSoccerGame, parse_board
 from ..opponents import GreedyOpponent, RandomOpponent, make_opponent
@@ -33,6 +34,7 @@ from ..utils.io import (
 from .run_state import prepare_run, run_lock
 from .train_config import TrainConfig
 from .metadata import RunMetadata
+from .agent_metrics import METRIC_FIELDS, collect_agent_metrics
 
 TRAIN_FIELDS = ["episodes", "env_steps", "decisions", "eps", "avg_moves", "train_win_rate",
                 "n_states", "wall_s"]
@@ -78,10 +80,19 @@ def train(cfg: TrainConfig) -> str:
         if (out / "done.json").exists():
             return _train(cfg)
 
-        metadata = RunMetadata(out, git_rev)
+        metadata = RunMetadata(
+            out,
+            git_rev,
+            requested_device=cfg.device,
+        )
 
         try:
-            status = _train(cfg)
+            device = resolve_agent_device(cfg)
+            metadata.set_device(device)
+
+            status = _train(
+                replace(cfg, device=device)
+            )
 
         except BaseException as exc:
             status = (
@@ -119,7 +130,7 @@ def _train(cfg: TrainConfig) -> str:
 
     board = parse_board(cfg.board)
     game = PaperSoccerGame(board[0], board[1], cfg.gate_size)
-    agent = make_agent(cfg.algo, alpha=cfg.alpha, gamma=cfg.gamma)
+    agent = make_agent(cfg)
     rng = np.random.default_rng(cfg.seed)
     wall_before = 0.0
     next_milestone = 0
@@ -160,6 +171,11 @@ def _train(cfg: TrainConfig) -> str:
             ck["log_offsets"]["eval"],
         )
 
+        restore_csv(
+            out / "metrics.csv",
+            ck["log_offsets"].get("metrics", 0),
+        )
+
         print(
             f"[train] resumed: episodes={agent.episodes}, "
             f"env_steps={agent.env_steps}"
@@ -173,7 +189,7 @@ def _train(cfg: TrainConfig) -> str:
 
     elif any(
             (out / name).exists()
-            for name in ("train.csv", "eval.csv", "final.pkl")
+            for name in ("train.csv", "eval.csv", "metrics.csv", "final.pkl")
     ):
         raise SystemExit(
             f"Training artifacts exist without a checkpoint: {out}. "
@@ -182,6 +198,7 @@ def _train(cfg: TrainConfig) -> str:
 
     train_log = CsvLogger(out / "train.csv", TRAIN_FIELDS)
     eval_log = CsvLogger(out / "eval.csv", EVAL_FIELDS)
+    metric_log = CsvLogger(out / "metrics.csv", METRIC_FIELDS)
     opponents = [RandomOpponent(), GreedyOpponent()]
     eval_opponents = [RandomOpponent(), GreedyOpponent()]
     stop = _StopFlag()
@@ -190,10 +207,29 @@ def _train(cfg: TrainConfig) -> str:
     def wall() -> float:
         return wall_before + (time.monotonic() - t0)
 
+    def log_metrics(phase: str):
+        metrics = collect_agent_metrics(agent)
+
+        common = {
+            "episodes": agent.episodes,
+            "env_steps": agent.env_steps,
+            "decisions": agent.decisions,
+            "wall_s": round(wall(), 2),
+            "phase": phase,
+        }
+
+        for name, value in metrics.items():
+            metric_log.log({
+                **common,
+                "metric": name,
+                "value": value,
+            })
+
     def save_ckpt():
         log_offsets = {
             "train": train_log.checkpoint_offset(),
             "eval": eval_log.checkpoint_offset(),
+            "metrics": metric_log.checkpoint_offset(),
         }
 
         save_pickle_atomic(
@@ -221,7 +257,9 @@ def _train(cfg: TrainConfig) -> str:
                 eval_log.log({"algo": cfg.algo, "board": cfg.board, "seed": cfg.seed,
                               "episodes": agent.episodes, "env_steps": agent.env_steps,
                               "decisions": agent.decisions, "train_wall_s": round(wall(), 2),
-                              "n_states": agent.n_states, **row})
+                              "n_states": getattr(agent, "n_states", None), **row})
+        log_metrics("eval")
+
         print(f"[eval] env_steps={agent.env_steps} (punkt {tag_steps})", flush=True)
 
     if not ckpt_path.exists():
@@ -246,7 +284,8 @@ def _train(cfg: TrainConfig) -> str:
                            "decisions": agent.decisions, "eps": round(eps, 4),
                            "avg_moves": round(float(np.mean(window_moves)), 2),
                            "train_win_rate": round(float(np.mean(window_wins)), 4),
-                           "n_states": agent.n_states, "wall_s": round(wall(), 1)})
+                           "n_states": getattr(agent, "n_states", None), "wall_s": round(wall(), 1)})
+            log_metrics("train")
             window_moves, window_wins = [], []
 
         while next_milestone < len(ms) and agent.env_steps >= ms[next_milestone]:
@@ -279,7 +318,7 @@ def _train(cfg: TrainConfig) -> str:
                 "env_steps": agent.env_steps,
                 "episodes": agent.episodes,
                 "wall_s": wall(),
-                "n_states": agent.n_states,
+                "n_states": getattr(agent, "n_states", None),
             },
             out / "done.json",
         )
@@ -295,4 +334,5 @@ def _train(cfg: TrainConfig) -> str:
 
     train_log.close()
     eval_log.close()
+    metric_log.close()
     return status

@@ -122,3 +122,27 @@ def test_parallel_runner(tmp_path):
         assert (
             Path(run.out_dir) / "done.json"
         ).is_file()
+
+
+def test_device_does_not_change_config_hash(tmp_path):
+    experiment = load_experiment(CONFIG)
+
+    cpu = build_plan(
+        experiment,
+        tmp_path,
+        device="cpu",
+    )
+
+    gpu = build_plan(
+        experiment,
+        tmp_path,
+        device="cuda",
+    )
+
+    assert cpu.config_hash == gpu.config_hash
+    assert cpu.directory == gpu.directory
+
+    assert all(
+        run.device == "cuda"
+        for run in gpu.runs
+    )

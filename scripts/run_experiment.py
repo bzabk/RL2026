@@ -24,7 +24,11 @@ from paper_soccer.training.experiment import (
     write_snapshot,
 )
 from paper_soccer.training.train_config import TrainConfig
-from paper_soccer.agents import GPU_CAPABLE_AGENTS
+from paper_soccer.agents import (
+    GPU_CAPABLE_AGENTS,
+    MPS_CAPABLE_AGENTS,
+)
+from paper_soccer.training.devices import DEVICE_CHOICES
 
 
 def _worker(config: TrainConfig) -> None:
@@ -141,6 +145,13 @@ def main() -> int:
     )
 
     parser.add_argument(
+        "--device",
+        choices=DEVICE_CHOICES,
+        default="cpu",
+        help="Training device (default: cpu)",
+    )
+
+    parser.add_argument(
         "--time-limit-min",
         type=float,
         default=0.0,
@@ -207,6 +218,7 @@ def main() -> int:
         output_dir=args.output_dir,
         time_limit_min=args.time_limit_min,
         resume=not args.no_resume,
+        device=args.device,
     )
 
     if args.gpu_capable:
@@ -239,6 +251,7 @@ def main() -> int:
     if args.dry_run:
         print(f"Experiment: {plan.name}")
         print(f"Config hash: {plan.config_hash}")
+        print(f"Device: {args.device}")
         print(f"Output directory: {plan.directory}")
         print(f"Total runs: {plan.n_runs}")
 
@@ -252,6 +265,25 @@ def main() -> int:
             )
 
         return 0
+
+    if args.device == "cuda" and any(
+        run.algo not in GPU_CAPABLE_AGENTS
+        for run in plan.runs
+    ):
+        parser.error("Configured algorithm does not support CUDA")
+
+    if args.device == "mps" and any(
+        run.algo not in MPS_CAPABLE_AGENTS
+        for run in plan.runs
+    ):
+        parser.error("Configured algorithm does not support MPS")
+
+    if (
+        args.device != "cpu"
+        and args.jobs > 1
+        and args.task_id is None
+    ):
+        parser.error("Use --jobs 1 for accelerator execution")
 
     if args.task_id is not None:
         if not 0 <= args.task_id < plan.n_runs:

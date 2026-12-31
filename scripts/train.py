@@ -39,6 +39,11 @@ def main():
     p.add_argument("--ckpt-every-s", type=float, default=d.ckpt_every_s)
     p.add_argument("--time-limit-min", type=float, default=d.time_limit_min,
                    help="po tylu minutach zapisz checkpoint i wyjdź (ustaw < limit Slurma)")
+    p.add_argument(
+        "--device",
+        choices=("cpu", "cuda", "mps", "auto"),
+        default=d.device,
+    )
     p.add_argument("--resume", action="store_true")
     a = p.parse_args()
 
@@ -51,6 +56,7 @@ def main():
         eps_start=a.eps_start, eps_end=a.eps_end, eps_decay_frac=a.eps_decay_frac,
         greedy_frac=a.greedy_frac, log_every=a.log_every, ckpt_every_s=a.ckpt_every_s,
         time_limit_min=a.time_limit_min, resume=a.resume,
+        device=a.device,
     )
     status = train(cfg)
     sys.exit(0 if status == "done" else 3)  # 3 = przerwano, uruchom ponownie z --resume

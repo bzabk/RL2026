@@ -69,7 +69,12 @@ def _peak_rss_mib() -> float:
 class RunMetadata:
     """Track every actual training attempt in a run directory."""
 
-    def __init__(self, out: Path, git_rev: str):
+    def __init__(
+        self,
+        out: Path,
+        git_rev: str,
+        requested_device: str = "cpu",
+    ):
         self.path = out / "meta.json"
         self.started = time.monotonic()
 
@@ -96,6 +101,8 @@ class RunMetadata:
         self.attempt = {
             "attempt": len(attempts) + 1,
             "status": "running",
+            "device_requested": requested_device,
+            "device": None,
             "started_at": _utc_now(),
             "git_commit": git_rev,
             "git_dirty": _git_dirty(),
@@ -140,6 +147,10 @@ class RunMetadata:
 
     def _save(self) -> None:
         write_json_atomic(self.data, self.path)
+
+    def set_device(self, device: str) -> None:
+        self.attempt["device"] = device
+        self._save()
 
     def finish(
         self,
