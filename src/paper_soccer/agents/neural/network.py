@@ -1,6 +1,8 @@
 """Multilayer perceptron with manual backpropagation and the Adam optimizer."""
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 
@@ -69,12 +71,15 @@ class MLP:
 
 
 class Adam:
+    _BLOCK = 16_384
+
     def __init__(self, size: int, lr: float, max_grad_norm: float,
                  beta1: float = 0.9, beta2: float = 0.999, eps: float = 1e-8):
         self.lr, self.max_grad_norm = lr, max_grad_norm
         self.beta1, self.beta2, self.eps = beta1, beta2, eps
         self.m = np.zeros(size, dtype=np.float32)
         self.v = np.zeros(size, dtype=np.float32)
+        self._scratch = np.empty(self._BLOCK, dtype=np.float32)
         self.t = 0
 
     def step(self, params: np.ndarray, grads: np.ndarray) -> float:
@@ -84,17 +89,30 @@ class Adam:
             grads *= self.max_grad_norm / norm
 
         self.t += 1
-        self.m *= self.beta1
-        self.m += (1.0 - self.beta1) * grads
-        self.v *= self.beta2
-        self.v += (1.0 - self.beta2) * np.square(grads)
+        # Python float: a NumPy float64 would force slow double precision below.
+        rate = self.lr * math.sqrt(1.0 - self.beta2**self.t) / (1.0 - self.beta1**self.t)
 
-        rate = self.lr * np.sqrt(1.0 - self.beta2**self.t) / (1.0 - self.beta1**self.t)
-        update = np.sqrt(self.v)
-        update += self.eps
-        np.divide(self.m, update, out=update)
-        update *= rate
-        params -= update
+        # Cache-sized blocks and preallocated scratch: several times faster than
+        # whole-vector expressions, with identical results.
+        for start in range(0, params.size, self._BLOCK):
+            block = slice(start, start + self._BLOCK)
+            grad, m, v = grads[block], self.m[block], self.v[block]
+            scratch = self._scratch[:grad.size]
+
+            m *= self.beta1
+            np.multiply(grad, 1.0 - self.beta1, out=scratch)
+            m += scratch
+
+            v *= self.beta2
+            np.square(grad, out=scratch)
+            scratch *= 1.0 - self.beta2
+            v += scratch
+
+            np.sqrt(v, out=scratch)
+            scratch += self.eps
+            np.divide(m, scratch, out=scratch)
+            scratch *= rate
+            params[block] -= scratch
         return norm
 
     def state_dict(self) -> dict:

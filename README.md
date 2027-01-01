@@ -135,6 +135,22 @@ Experiment E5 (K = 0, 5, 10, 20) uses `double_dqn_full.yaml` and
 bash cluster/submit.sh 02:00:00 configs/experiments/double_dqn_full.yaml --profile cpu
 ```
 
+## Self-play
+
+`training.self_play` in YAML adds frozen earlier versions of the agent to the
+training opponents (see `training/self_play.py`). It is off by default and works
+for agents with a `snapshot()` method, currently the Double DQN family.
+
+The effect of the opponents is measured with one algorithm in two variants,
+`opponents_fixed.yaml` and `opponents_selfplay.yaml` (`*_quick.yaml` for a trial):
+
+```bash
+uv run --no-sync scripts/run_experiment.py configs/experiments/opponents_fixed.yaml --jobs 3
+uv run --no-sync scripts/run_experiment.py configs/experiments/opponents_selfplay.yaml --jobs 3
+uv run --no-sync scripts/show_progress.py configs/experiments/opponents_fixed.yaml configs/experiments/opponents_selfplay.yaml --watch
+uv run --no-sync scripts/compare_experiments.py configs/experiments/opponents_fixed.yaml configs/experiments/opponents_selfplay.yaml
+```
+
 ## Eden cluster
 
 See [Eden cluster documentation](cluster/EDEN.md) for SSH setup,

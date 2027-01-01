@@ -77,6 +77,10 @@ def experiment_parameters(cfg: "TrainConfig") -> dict:
         if key not in RUNTIME_FIELDS
     }
 
+    # Keep hashes and configurations of runs without self-play unchanged.
+    if not parameters["self_play"]:
+        del parameters["self_play"]
+
     return json.loads(
         json.dumps(parameters, allow_nan=False)
     )
@@ -104,6 +108,12 @@ def prepare_run(
             for key, value in expected.items()
             if key not in saved or saved[key] != value
         }
+
+        if saved.get("self_play") and not cfg.self_play:
+            mismatches["self_play"] = {
+                "saved": saved["self_play"],
+                "requested": {},
+            }
 
         if mismatches:
             details = json.dumps(

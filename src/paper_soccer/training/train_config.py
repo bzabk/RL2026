@@ -42,3 +42,6 @@ class TrainConfig:
     stop_after_episodes: int = 0
 
     extra: dict = field(default_factory=dict)
+
+    # Empty: fixed opponents only. See training/self_play.py for the keys.
+    self_play: dict = field(default_factory=dict)

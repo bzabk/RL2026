@@ -11,6 +11,7 @@ experience too. The target does not depend on who the opponent is.
 """
 from __future__ import annotations
 
+import copy
 from dataclasses import asdict, dataclass
 
 import numpy as np
@@ -52,7 +53,24 @@ class DoubleDQNParams:
             raise ValueError("max_grad_norm must be positive")
 
 
-class DoubleDQNAgent:
+class QPolicy:
+    """Greedy policy of a Q-network."""
+
+    def __init__(self, encoder: StateEncoder, online: MLP):
+        self.encoder, self.online = encoder, online
+
+    def q_values(self, game) -> np.ndarray:
+        """Q for the eight board directions; illegal actions are -inf."""
+        features = self.encoder.encode(game).astype(np.float32)
+        q = self.online.forward(features[None])[0]
+        q[~canonical_mask(game)] = -np.inf
+        return np.array([q[to_canonical(a, game.current_player)] for a in range(8)])
+
+    def act(self, game, rng, deterministic: bool = True) -> int:
+        return argmax_random_tiebreak(self.q_values(game), rng)
+
+
+class DoubleDQNAgent(QPolicy):
     name = "double_dqn"
     Params = DoubleDQNParams
 
@@ -82,16 +100,13 @@ class DoubleDQNAgent:
     def _make_replay(self) -> ReplayBuffer:
         return ReplayBuffer(self.params.buffer_size, self.encoder.packed_size)
 
-    # ------------------------------------------------------------------ policy
-    def q_values(self, game) -> np.ndarray:
-        """Q for the eight board directions; illegal actions are -inf."""
-        features = self.encoder.encode(game).astype(np.float32)
-        q = self.online.forward(features[None])[0]
-        q[~canonical_mask(game)] = -np.inf
-        return np.array([q[to_canonical(a, game.current_player)] for a in range(8)])
-
-    def act(self, game, rng, deterministic: bool = True) -> int:
-        return argmax_random_tiebreak(self.q_values(game), rng)
+    def snapshot(self) -> QPolicy:
+        """Frozen copy of the current policy (a self-play opponent)."""
+        network = copy.copy(self.online)
+        network.params = self.online.params.copy()
+        network.layers = network._views(network.params)
+        network.grads = network._grad_layers = None
+        return QPolicy(self.encoder, network)
 
     # ---------------------------------------------------------------- training
     def train_episode(self, game, opponent, side: int, rng, eps: float) -> dict:
