@@ -148,11 +148,27 @@ def test_compare_experiments(tmp_path):
     assert progress.returncode == 0, progress.stderr
     assert progress.stdout.count("done") == 1 + 4  # header and four runs
 
-    result = subprocess.run(
-        [sys.executable, "scripts/compare_experiments.py", *paths, "--games", "3"],
-        cwd=ROOT, capture_output=True, text=True, env=environment,
-    )
+    def compare(*options):
+        return subprocess.run(
+            [sys.executable, "scripts/compare_experiments.py", *paths,
+             "--games", "3", *options],
+            cwd=ROOT, capture_output=True, text=True, env=environment,
+        )
+
+    result = compare()
     assert result.returncode == 0, result.stderr
     assert "mean: A" in result.stdout
     rows = (tmp_path / "out" / "fixed_vs_selfplay.csv").read_text().splitlines()
     assert len(rows) == 1 + 4
+
+    # An unfinished run is accepted only on request.
+    (build_plan(load_experiment(paths[1]), tmp_path / "out").directory
+     / "double_dqn_4x4_s1" / "done.json").unlink()
+    result = compare()
+    assert result.returncode != 0
+    assert "--allow-partial" in result.stderr
+    assert "double_dqn_4x4_s1" in result.stdout
+    result = compare("--allow-partial")
+    assert result.returncode == 0, result.stderr
+    rows = (tmp_path / "out" / "fixed_vs_selfplay.csv").read_text().splitlines()
+    assert len(rows) == 1 + 2

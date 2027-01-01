@@ -31,7 +31,10 @@ def finished_runs(config, output_dir):
     plan = build_plan(load_experiment(config), output_dir=output_dir)
     runs = [run for run in plan.runs if (Path(run.out_dir) / "done.json").is_file()]
     print(f"{plan.name}: {len(runs)}/{plan.n_runs} finished runs")
-    return plan.name, runs
+    missing = [Path(run.out_dir).name for run in plan.runs if run not in runs]
+    if missing:
+        print(f"  Missing or incomplete: {', '.join(missing)}")
+    return plan.name, runs, missing
 
 
 def head_to_head(first, second, board, gate_size, games, opening_moves):
@@ -58,9 +61,15 @@ def main():
     p.add_argument("--opening-moves", type=int, default=4,
                    help="random moves at the start; models are deterministic, "
                         "so without them all games would be the same")
+    p.add_argument("--allow-partial", action="store_true",
+                   help="compare the finished runs even if some are missing")
     args = p.parse_args()
 
-    names, runs = zip(*(finished_runs(c, args.output_dir) for c in (args.a, args.b)))
+    names, runs, missing = zip(
+        *(finished_runs(c, args.output_dir) for c in (args.a, args.b))
+    )
+    if any(missing) and not args.allow_partial:
+        p.error("complete all runs, or pass --allow-partial")
     if not all(runs):
         p.error("each experiment needs at least one finished run")
 
