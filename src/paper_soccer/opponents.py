@@ -5,6 +5,8 @@ Losowość zawsze przez przekazany ``rng`` (numpy Generator) - dzięki temu part
 """
 from __future__ import annotations
 
+import re
+
 import numpy as np
 
 
@@ -64,9 +66,80 @@ class GreedyOpponent:
         return best_a
 
 
+class MinimaxOpponent:
+    """Depth-limited minimax with alpha-beta pruning.
+
+    Looks ``depth`` elementary moves ahead with the exact rules, assuming that
+    both players choose their best moves. After a bounce the same player moves
+    again, so the sign of a value changes only when the turn does. Positions at
+    the search limit are scored by the distance of the ball from the goal that
+    the player to move attacks.
+
+    Meant for testing trained agents, not for training them. Each extra level
+    is stronger and several times slower.
+    """
+
+    WIN = 1000.0
+
+    def __init__(self, depth: int = 4):
+        if type(depth) is not int or depth < 1:
+            raise ValueError("minimax depth must be a positive integer")
+        self.depth = depth
+        self.name = f"minimax{depth}"
+
+    def act(self, game, rng, deterministic: bool = True) -> int:
+        # Random order makes the choice between equally good moves random.
+        best_action, best = None, -np.inf
+        for action in rng.permutation(game.legal_actions()):
+            value = self._after(game, int(action), self.depth, best, np.inf)
+            if value > best:
+                best_action, best = int(action), value
+        return best_action
+
+    def _after(self, game, action, depth, alpha, beta) -> float:
+        """Value of playing ``action`` for the player to move in ``game``."""
+        me = game.current_player
+        child = game.copy()
+        child.step(action, copy_grid=False)
+        if child.done:
+            # Prefer quick wins and late losses.
+            value = self.WIN + depth
+            return value if child.winner == me else -value
+        if child.current_player == me:
+            return self._search(child, depth - 1, alpha, beta)
+        return -self._search(child, depth - 1, -beta, -alpha)
+
+    def _search(self, game, depth, alpha, beta) -> float:
+        """Value for the player to move, exact within (alpha, beta)."""
+        player = game.current_player
+        if depth == 0:
+            # Half a step of credit for having the move.
+            return 0.5 - abs(game.cur_pos[0] - game.goal_row(player))
+
+        legal = game.action_masks()
+        best = -np.inf
+        for action in _FORWARD_FIRST[player]:
+            if not legal[action]:
+                continue
+            value = self._after(game, action, depth, alpha, beta)
+            if value > best:
+                best = value
+                alpha = max(alpha, value)
+                if alpha >= beta:
+                    break
+        return best
+
+
+# Moves towards the attacked goal first: good moves early mean more pruning.
+_FORWARD_FIRST = {1: (1, 0, 2, 3, 7, 4, 6, 5), -1: (5, 4, 6, 3, 7, 0, 2, 1)}
+
+
 def make_opponent(name: str):
+    """``random``, ``greedy`` or ``minimax<depth>``, e.g. ``minimax4``."""
     if name == "random":
         return RandomOpponent()
     if name == "greedy":
         return GreedyOpponent()
+    if re.fullmatch(r"minimax[1-9]\d*", name):
+        return MinimaxOpponent(int(name.removeprefix("minimax")))
     raise ValueError(f"nieznany przeciwnik: {name}")

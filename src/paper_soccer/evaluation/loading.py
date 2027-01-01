@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ..agents import make_agent
 from ..game import parse_board
-from ..opponents import GreedyOpponent, RandomOpponent
+from ..opponents import make_opponent
 from ..training.train_config import TrainConfig
 from ..utils.io import load_pickle
 
@@ -136,11 +136,9 @@ def load_player(
 ):
     """Load a baseline opponent or a trained agent."""
 
-    if spec == "random":
-        return RandomOpponent(), "Random"
-
-    if spec == "greedy":
-        return GreedyOpponent(), "Greedy"
+    if spec in ("random", "greedy") or spec.startswith("minimax"):
+        opponent = make_opponent(spec)
+        return opponent, opponent.name.capitalize()
 
     path = Path(spec)
 

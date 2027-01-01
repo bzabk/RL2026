@@ -151,6 +151,17 @@ uv run --no-sync scripts/show_progress.py configs/experiments/opponents_fixed.ya
 uv run --no-sync scripts/compare_experiments.py configs/experiments/opponents_fixed.yaml configs/experiments/opponents_selfplay.yaml
 ```
 
+## Testing against minimax
+
+`minimax<depth>` looks `depth` moves ahead with alpha-beta pruning. It is meant
+for testing only: agents never meet it during training. On 8x10, depth 4 is about
+as strong as greedy, and depth 6 beats greedy in about 87% of games.
+
+```bash
+uv run --no-sync scripts/evaluate_models.py configs/experiments/opponents_fixed.yaml configs/experiments/opponents_selfplay.yaml --opponents greedy minimax4 minimax6 --jobs 6
+uv run --no-sync scripts/play_visual.py --board 8x10 --player1 minimax6 --player2 greedy
+```
+
 ## Eden cluster
 
 See [Eden cluster documentation](cluster/EDEN.md) for SSH setup,
