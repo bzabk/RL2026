@@ -1,0 +1,31 @@
+# Short trial (one run).
+# Variant C: like B, but minimax joins the remaining 20% of episodes.
+base: ../base.yaml
+name: opponents_selfplay_minimax_quick
+
+boards: [8x10]
+seeds: [0]
+
+training:
+  algo: double_dqn
+  alpha: 0.0005  # Adam learning rate
+
+  max_env_steps: 300000
+  eval_games: 100
+
+  log_every: 200
+  ckpt_every_s: 300
+
+  milestones: [50000, 100000, 200000, 300000]
+
+  self_play:
+    frac: 0.8              # episodes against earlier versions
+    start_frac: 0.1        # random and greedy only during the first 10%
+    snapshot_every: 15000
+    pool_size: 10
+    opponent_eps: 0.05
+    opponents:             # weights within the remaining 20%, after the start
+      random: 1
+      greedy: 1
+      minimax4: 1
+      minimax6: 1

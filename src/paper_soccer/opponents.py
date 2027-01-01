@@ -75,8 +75,8 @@ class MinimaxOpponent:
     the search limit are scored by the distance of the ball from the goal that
     the player to move attacks.
 
-    Meant for testing trained agents, not for training them. Each extra level
-    is stronger and several times slower.
+    Meant mainly for testing: agents meet it in training only if it is listed in
+    ``self_play.opponents``. Each extra level is stronger and a few times slower.
     """
 
     WIN = 1000.0

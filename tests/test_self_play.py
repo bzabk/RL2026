@@ -71,13 +71,35 @@ def test_pool_schedule_and_opponents():
         game.step(action)
 
 
-@pytest.mark.parametrize("algo", ["double_dqn", "dyna_double_dqn"])
-def test_interrupted_self_play_resumes_identically(algo, tmp_path):
-    assert train(config(tmp_path / "a", algo)) == "done"
-    assert train(config(tmp_path / "b", algo, stop_after_episodes=60)) == "stopped"
+def test_listed_opponents_replace_the_default_ones():
+    agent = make_agent(config("unused"))
+    weights = {"minimax2": 3, "greedy": 1}
+    pool = SelfPlayPool(SelfPlayParams(frac=0.5, start_frac=0.1, opponents=weights),
+                        agent, 1000)
+    rng = np.random.default_rng(0)
+    assert pool.draw(rng) is None  # start phase: default opponents
+
+    agent.env_steps = 100
+    pool.update(agent)
+    names = [pool.draw(rng).name for _ in range(4000)]
+    share = {name: names.count(name) / len(names) for name in set(names)}
+    assert share == pytest.approx(
+        {"snapshot": 0.5, "minimax2": 0.375, "greedy": 0.125}, abs=0.03)
+
+
+@pytest.mark.parametrize("algo, opponents", [
+    ("double_dqn", {}),
+    ("double_dqn", {"random": 1, "minimax2": 1}),
+    ("dyna_double_dqn", {}),
+])
+def test_interrupted_self_play_resumes_identically(algo, opponents, tmp_path):
+    self_play = {**POOL, "opponents": opponents}
+    assert train(config(tmp_path / "a", algo, self_play=self_play)) == "done"
+    assert train(config(tmp_path / "b", algo, self_play=self_play,
+                        stop_after_episodes=60)) == "stopped"
     interrupted = load_pickle(tmp_path / "b" / "ckpt.pkl")
     assert interrupted["self_play"]["policies"]
-    assert train(config(tmp_path / "b", algo, resume=True)) == "done"
+    assert train(config(tmp_path / "b", algo, self_play=self_play, resume=True)) == "done"
 
     a, b = (load_pickle(tmp_path / n / "ckpt.pkl") for n in "ab")
     assert np.array_equal(a["agent"]["online"], b["agent"]["online"])
@@ -99,6 +121,9 @@ def test_invalid_settings_are_rejected(tmp_path):
         SelfPlayParams.from_config({"fraction": 0.5})
     with pytest.raises(ValueError, match="pool_size"):
         SelfPlayParams(pool_size=0)
+    for opponents in ({"minimax0": 1}, {"human": 1}, {"greedy": 0}, ["greedy"]):
+        with pytest.raises(ValueError, match="opponents"):
+            SelfPlayParams(opponents=opponents)
     with pytest.raises(ValueError, match="does not support self-play"):
         train(config(tmp_path / "run", algo="tabular_q", extra={}))
 

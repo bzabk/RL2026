@@ -3,12 +3,15 @@
 Until ``start_frac`` of the budget only the fixed opponents (random, greedy) are
 used. From then on a copy of the agent joins the pool every ``snapshot_every``
 real moves (the newest ``pool_size`` are kept) and each episode is played
-against a uniformly drawn snapshot with probability ``frac``. The opponent never
-changes during an episode.
+against a uniformly drawn snapshot with probability ``frac``. The remaining
+episodes use ``opponents`` (name: weight), or random and greedy if it is empty.
+The opponent never changes during an episode.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
+import math
+import re
 
 
 @dataclass(frozen=True)
@@ -18,6 +21,7 @@ class SelfPlayParams:
     snapshot_every: int = 50_000   # real moves between snapshots
     pool_size: int = 10
     opponent_eps: float = 0.05     # random moves of snapshots (more varied games)
+    opponents: dict = field(default_factory=dict)  # e.g. {greedy: 1, minimax4: 2}
 
     def __post_init__(self):
         for name in ("frac", "start_frac", "opponent_eps"):
@@ -27,6 +31,14 @@ class SelfPlayParams:
             value = getattr(self, name)
             if type(value) is not int or value < 1:
                 raise ValueError(f"self_play.{name} must be a positive integer")
+        if not isinstance(self.opponents, dict):
+            raise ValueError("self_play.opponents must map names to weights")
+        # Checked without importing opponents.py: planning must not need NumPy.
+        for name, weight in self.opponents.items():
+            if not re.fullmatch(r"random|greedy|minimax[1-9]\d*", str(name)):
+                raise ValueError(f"self_play.opponents: unknown opponent {name}")
+            if type(weight) not in (int, float) or not 0 < weight < math.inf:
+                raise ValueError(f"self_play.opponents.{name} must be a positive number")
 
     @classmethod
     def from_config(cls, config: dict) -> SelfPlayParams:
@@ -60,6 +72,14 @@ class SelfPlayPool:
         self.next_snapshot = params.start_frac * max_env_steps
         self.policies: list = []
 
+        from ..opponents import make_opponent
+
+        total = sum(params.opponents.values())
+        # Sorted: the order of keys in YAML must not change the results.
+        names = sorted(params.opponents)
+        self.fixed = [make_opponent(name) for name in names]
+        self.weights = [params.opponents[name] / total for name in names]
+
     def update(self, agent) -> None:
         """Call between episodes."""
         if agent.env_steps >= self.next_snapshot:
@@ -68,9 +88,13 @@ class SelfPlayPool:
             self.next_snapshot = agent.env_steps + self.params.snapshot_every
 
     def draw(self, rng):
-        """Return an earlier version, or None when a fixed opponent should play."""
-        if not self.policies or rng.random() >= self.params.frac:
+        """Return the next opponent, or None for the default random/greedy mix."""
+        if not self.policies:
             return None
+        if rng.random() >= self.params.frac:
+            if not self.fixed:
+                return None
+            return self.fixed[int(rng.choice(len(self.fixed), p=self.weights))]
         policy = self.policies[int(rng.integers(len(self.policies)))]
         return _Opponent(policy, self.params.opponent_eps)
 

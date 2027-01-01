@@ -151,10 +151,15 @@ uv run --no-sync scripts/show_progress.py configs/experiments/opponents_fixed.ya
 uv run --no-sync scripts/compare_experiments.py configs/experiments/opponents_fixed.yaml configs/experiments/opponents_selfplay.yaml
 ```
 
+By default the remaining episodes use random and greedy. `self_play.opponents`
+replaces them after the start phase, e.g. `{greedy: 1, minimax4: 1}` (weights).
+`opponents_selfplay_minimax.yaml` uses it to add minimax to the training.
+
 ## Testing against minimax
 
 `minimax<depth>` looks `depth` moves ahead with alpha-beta pruning. It is meant
-for testing only: agents never meet it during training. On 8x10, depth 4 is about
+mainly for testing: agents train against it only if `self_play.opponents` lists
+it, and then it is no longer an independent test. On 8x10, depth 4 is about
 as strong as greedy, and depth 6 beats greedy in about 87% of games.
 
 ```bash
