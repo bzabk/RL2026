@@ -81,6 +81,12 @@ AGENTS: dict[
 GPU_CAPABLE_AGENTS: frozenset[str] = frozenset()
 MPS_CAPABLE_AGENTS: frozenset[str] = frozenset()
 
+# Agents with a snapshot() method, required by training.self_play.
+SELF_PLAY_CAPABLE_AGENTS: frozenset[str] = frozenset({
+    "double_dqn",
+    "dyna_double_dqn",
+})
+
 
 def resolve_agent_device(cfg: TrainConfig) -> str:
     from ..training.devices import resolve_device

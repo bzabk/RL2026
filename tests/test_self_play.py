@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import yaml
 
-from paper_soccer.agents import make_agent
+from paper_soccer.agents import AGENTS, SELF_PLAY_CAPABLE_AGENTS, make_agent
 from paper_soccer.game import PaperSoccerGame
 from paper_soccer.opponents import RandomOpponent
 from paper_soccer.training.config import load_experiment
@@ -99,6 +99,30 @@ def test_invalid_settings_are_rejected(tmp_path):
         SelfPlayParams(pool_size=0)
     with pytest.raises(ValueError, match="does not support self-play"):
         train(config(tmp_path / "run", algo="tabular_q", extra={}))
+
+
+@pytest.mark.parametrize("algo", sorted(AGENTS))
+def test_declared_self_play_support_matches_the_agent(algo):
+    agent = make_agent(TrainConfig(algo=algo, alpha=1e-3))
+    assert hasattr(agent, "snapshot") == (algo in SELF_PLAY_CAPABLE_AGENTS)
+
+
+def test_unsupported_self_play_fails_while_planning(tmp_path):
+    path = tmp_path / "experiment.yaml"
+    training = {"algo": "tabular_q", "max_env_steps": 400, "milestones": [400]}
+    data = {"name": "tabular", "boards": ["4x4"], "seeds": [0], "training": training}
+
+    path.write_text(yaml.safe_dump(data))
+    assert build_plan(load_experiment(path), tmp_path).n_runs == 1
+
+    training["self_play"] = POOL
+    path.write_text(yaml.safe_dump(data))
+    result = subprocess.run(
+        [sys.executable, "scripts/run_experiment.py", str(path), "--dry-run"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    assert result.returncode != 0
+    assert "tabular_q does not support self-play" in result.stderr
 
 
 def test_compare_experiments(tmp_path):

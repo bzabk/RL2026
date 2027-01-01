@@ -148,6 +148,10 @@ factories or training modules.
 Experiment planning must work without importing NumPy or PyTorch,
 including on the Eden login node.
 
+To support `training.self_play`, implement `snapshot()`, returning
+an independent frozen policy that can be pickled, and add the
+algorithm to `SELF_PLAY_CAPABLE_AGENTS`.
+
 ## 5. Experiment configuration
 
 Create `configs/experiments/my_agent_quick.yaml`:
