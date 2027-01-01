@@ -1,4 +1,5 @@
 """Self-play pool, its integration with the runner and experiment comparison."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -9,6 +10,7 @@ import pytest
 import yaml
 
 from paper_soccer.agents import AGENTS, SELF_PLAY_CAPABLE_AGENTS, make_agent
+from paper_soccer.evaluation.results import load_data
 from paper_soccer.game import PaperSoccerGame
 from paper_soccer.opponents import RandomOpponent
 from paper_soccer.training.config import load_experiment
@@ -123,6 +125,29 @@ def test_unsupported_self_play_fails_while_planning(tmp_path):
     )
     assert result.returncode != 0
     assert "tabular_q does not support self-play" in result.stderr
+
+
+def test_runs_with_and_without_self_play_are_not_aggregated(tmp_path):
+    common = dict(max_env_steps=400, milestones=(400,))
+
+    def run(seed, **kwargs):
+        out = tmp_path / f"double_dqn_4x4_s{seed}"
+        assert train(config(out, seed=seed, **common, **kwargs)) == "done"
+
+    run(0)
+    run(1)
+    run(2, self_play={})
+    load_data(tmp_path, [0, 1], algo="double_dqn", boards=["4x4"])
+    with pytest.raises(ValueError, match="different experimental configurations"):
+        load_data(tmp_path, [0, 2], algo="double_dqn", boards=["4x4"])
+
+    # Runs created before self-play existed have no such key.
+    path = tmp_path / "double_dqn_4x4_s2" / "config.json"
+    old = json.loads(path.read_text())
+    del old["self_play"]
+    path.write_text(json.dumps(old))
+    run(3, self_play={})
+    load_data(tmp_path, [2, 3], algo="double_dqn", boards=["4x4"])
 
 
 def test_compare_experiments(tmp_path):
