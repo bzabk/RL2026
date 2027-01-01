@@ -1,4 +1,5 @@
 """Self-play pool, its integration with the runner and experiment comparison."""
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -114,18 +115,18 @@ def test_compare_experiments(tmp_path):
             assert train(run) == "done"
         paths.append(str(path))
 
+    # Both scripts look where run_experiment.py writes, also on Eden.
+    environment = {**os.environ, "OUTPUT_DIR": str(tmp_path / "out")}
     progress = subprocess.run(
-        [sys.executable, "scripts/show_progress.py", *paths,
-         "--output-dir", str(tmp_path / "out")],
-        cwd=ROOT, capture_output=True, text=True,
+        [sys.executable, "scripts/show_progress.py", *paths],
+        cwd=ROOT, capture_output=True, text=True, env=environment,
     )
     assert progress.returncode == 0, progress.stderr
     assert progress.stdout.count("done") == 1 + 4  # header and four runs
 
     result = subprocess.run(
-        [sys.executable, "scripts/compare_experiments.py", *paths,
-         "--output-dir", str(tmp_path / "out"), "--games", "3"],
-        cwd=ROOT, capture_output=True, text=True,
+        [sys.executable, "scripts/compare_experiments.py", *paths, "--games", "3"],
+        cwd=ROOT, capture_output=True, text=True, env=environment,
     )
     assert result.returncode == 0, result.stderr
     assert "mean: A" in result.stdout

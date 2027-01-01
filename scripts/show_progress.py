@@ -5,6 +5,7 @@
 """
 import argparse
 import csv
+import os
 from pathlib import Path
 import sys
 import time
@@ -52,7 +53,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("configs", nargs="+")
-    p.add_argument("--output-dir", default="results")
+    p.add_argument("--output-dir", default=os.environ.get("OUTPUT_DIR", "results"))
     p.add_argument("--watch", action="store_true", help="refresh every 10 seconds (Ctrl+C ends)")
     args = p.parse_args()
     runs = [run for config in args.configs

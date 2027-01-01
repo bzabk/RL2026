@@ -10,6 +10,7 @@ sides, from the same random openings. Results are also saved as CSV.
 """
 import argparse
 import csv
+import os
 from pathlib import Path
 import statistics
 import sys
@@ -52,7 +53,7 @@ def main():
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("a", help="YAML of experiment A")
     p.add_argument("b", help="YAML of experiment B")
-    p.add_argument("--output-dir", default="results")
+    p.add_argument("--output-dir", default=os.environ.get("OUTPUT_DIR", "results"))
     p.add_argument("--games", type=int, default=200, help="games per side and model pair")
     p.add_argument("--opening-moves", type=int, default=4,
                    help="random moves at the start; models are deterministic, "
