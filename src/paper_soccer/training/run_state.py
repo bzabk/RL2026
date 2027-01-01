@@ -2,12 +2,17 @@
 
 from contextlib import contextmanager
 from dataclasses import asdict
-import fcntl
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..utils.io import write_json_atomic
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+    import msvcrt
 
 if TYPE_CHECKING:
     from .train_config import TrainConfig
@@ -24,6 +29,23 @@ RUNTIME_FIELDS = {
 }
 
 
+def _try_lock(file) -> None:
+    """Take an exclusive lock or raise OSError if it is already held."""
+    if fcntl is not None:
+        fcntl.flock(file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    else:
+        file.seek(0)
+        msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+
+
+def _unlock(file) -> None:
+    if fcntl is not None:
+        fcntl.flock(file.fileno(), fcntl.LOCK_UN)
+    else:
+        file.seek(0)
+        msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
+
+
 @contextmanager
 def run_lock(out: Path):
     """Allow only one training process per run directory."""
@@ -33,11 +55,8 @@ def run_lock(out: Path):
 
     with lock_path.open("a+b") as lock:
         try:
-            fcntl.flock(
-                lock.fileno(),
-                fcntl.LOCK_EX | fcntl.LOCK_NB,
-            )
-        except BlockingIOError:
+            _try_lock(lock)
+        except (BlockingIOError, PermissionError):
             raise SystemExit(
                 f"Run is already locked: {out}"
             ) from None
@@ -45,7 +64,7 @@ def run_lock(out: Path):
         try:
             yield
         finally:
-            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+            _unlock(lock)
 
 
 def experiment_parameters(cfg: "TrainConfig") -> dict:
@@ -57,6 +76,10 @@ def experiment_parameters(cfg: "TrainConfig") -> dict:
         for key, value in data.items()
         if key not in RUNTIME_FIELDS
     }
+
+    # Keep hashes and configurations of runs without self-play unchanged.
+    if not parameters["self_play"]:
+        del parameters["self_play"]
 
     return json.loads(
         json.dumps(parameters, allow_nan=False)
@@ -85,6 +108,12 @@ def prepare_run(
             for key, value in expected.items()
             if key not in saved or saved[key] != value
         }
+
+        if saved.get("self_play") and not cfg.self_play:
+            mismatches["self_play"] = {
+                "saved": saved["self_play"],
+                "requested": {},
+            }
 
         if mismatches:
             details = json.dumps(

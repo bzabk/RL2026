@@ -1,0 +1,26 @@
+base: ../base.yaml
+name: dyna_k20_full
+
+seeds: [0, 1, 2, 3, 4]
+
+training:
+  algo: dyna_double_dqn
+  alpha: 0.0005  # Adam learning rate
+
+  max_env_steps: 1000000
+  eval_games: 200
+
+  log_every: 1000
+  ckpt_every_s: 300
+
+  milestones:
+    - 10000
+    - 50000
+    - 100000
+    - 200000
+    - 500000
+    - 1000000
+
+  extra:
+    planning_steps: 20         # K
+    simulated_fraction: 0.5   # rho

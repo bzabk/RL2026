@@ -6,6 +6,7 @@ import re
 
 import yaml
 
+from .self_play import SelfPlayParams
 from .train_config import TrainConfig
 
 
@@ -91,6 +92,14 @@ def load_experiment(path: str | Path) -> ExperimentConfig:
             "training.extra must be a mapping "
             "with string keys"
         )
+
+    self_play = training.get("self_play", {})
+
+    if not isinstance(self_play, dict):
+        raise ValueError("training.self_play must be a mapping")
+
+    if self_play:
+        SelfPlayParams.from_config(self_play)
 
     name = merged["name"]
     boards = merged["boards"]

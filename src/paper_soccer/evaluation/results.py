@@ -237,6 +237,7 @@ def signature(cfg):
     }
 
     result["extra"] = cfg.get("extra", {})
+    result["self_play"] = cfg.get("self_play", {})
 
     return result
 

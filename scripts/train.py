@@ -8,12 +8,30 @@ Przykład lokalny (szybki test):
 Wznowienie po przerwaniu:  dodaj --resume (te same argumenty).
 """
 import argparse
+import os
 import sys
 from pathlib import Path
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+# Small networks do not benefit from BLAS threads (must be set before NumPy loads).
+for _name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_name, "1")
+
 from paper_soccer.training.runner import TrainConfig, train  # noqa: E402
+
+
+def parse_extra(items):
+    """['planning_steps=5', 'hidden=[128,128]'] -> dict with YAML-typed values."""
+    extra = {}
+    for item in items:
+        key, separator, value = item.partition("=")
+        if not separator:
+            raise SystemExit(f"--extra expects KEY=VALUE, got: {item}")
+        extra[key] = yaml.safe_load(value)
+    return extra
 
 
 def main():
@@ -44,6 +62,8 @@ def main():
         choices=("cpu", "cuda", "mps", "auto"),
         default=d.device,
     )
+    p.add_argument("--extra", nargs="+", default=[], metavar="KEY=VALUE",
+                   help="agent parameters, e.g. --extra planning_steps=5 batch_size=64")
     p.add_argument("--resume", action="store_true")
     a = p.parse_args()
 
@@ -55,8 +75,8 @@ def main():
         eval_games=a.eval_games, eval_opening_moves=a.eval_opening_moves, alpha=a.alpha, gamma=a.gamma,
         eps_start=a.eps_start, eps_end=a.eps_end, eps_decay_frac=a.eps_decay_frac,
         greedy_frac=a.greedy_frac, log_every=a.log_every, ckpt_every_s=a.ckpt_every_s,
-        time_limit_min=a.time_limit_min, resume=a.resume,
         device=a.device,
+        time_limit_min=a.time_limit_min, resume=a.resume, extra=parse_extra(a.extra),
     )
     status = train(cfg)
     sys.exit(0 if status == "done" else 3)  # 3 = przerwano, uruchom ponownie z --resume

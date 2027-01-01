@@ -6,13 +6,17 @@ import json
 import os
 from pathlib import Path
 import platform
-import resource
 import socket
 import subprocess
 import sys
 import time
 
 from ..utils.io import write_json_atomic
+
+try:
+    import resource
+except ImportError:  # Windows
+    resource = None
 
 
 def _utc_now() -> str:
@@ -55,7 +59,10 @@ def _cpu_model() -> str:
     return platform.processor() or platform.machine()
 
 
-def _peak_rss_mib() -> float:
+def _peak_rss_mib() -> float | None:
+    if resource is None:
+        return None
+
     rss = resource.getrusage(
         resource.RUSAGE_SELF
     ).ru_maxrss

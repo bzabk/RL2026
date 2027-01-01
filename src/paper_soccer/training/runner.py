@@ -32,6 +32,7 @@ from ..utils.io import (
     write_json_atomic,
 )
 from .run_state import prepare_run, run_lock
+from .self_play import SelfPlayParams, SelfPlayPool
 from .train_config import TrainConfig
 from .metadata import RunMetadata
 from .agent_metrics import METRIC_FIELDS, collect_agent_metrics
@@ -57,7 +58,9 @@ class _StopFlag:
 
     def __init__(self):
         self.set = False
-        for sig in (signal.SIGTERM, signal.SIGUSR1):
+        # Windows has no SIGUSR1.
+        names = ("SIGTERM", "SIGUSR1")
+        for sig in (getattr(signal, n) for n in names if hasattr(signal, n)):
             try:
                 signal.signal(sig, self._handler)
             except (ValueError, OSError):  # np. nie w głównym wątku
@@ -132,6 +135,12 @@ def _train(cfg: TrainConfig) -> str:
     game = PaperSoccerGame(board[0], board[1], cfg.gate_size)
     agent = make_agent(cfg)
     rng = np.random.default_rng(cfg.seed)
+    pool = None
+    if cfg.self_play:
+        pool = SelfPlayPool(
+            SelfPlayParams.from_config(cfg.self_play), agent, cfg.max_env_steps
+        )
+
     wall_before = 0.0
     next_milestone = 0
     ms = sorted(cfg.milestones)
@@ -153,6 +162,9 @@ def _train(cfg: TrainConfig) -> str:
 
         agent.load_state_dict(ck["agent"])
         rng.bit_generator.state = ck["rng_state"]
+
+        if pool is not None:
+            pool.load_state_dict(ck["self_play"])
 
         wall_before = ck["wall_s"]
         next_milestone = ck["next_milestone"]
@@ -225,6 +237,11 @@ def _train(cfg: TrainConfig) -> str:
                 "value": value,
             })
 
+    def save_policy(path: Path):
+        # Neural agents skip the replay buffers here: only ckpt.pkl resumes training.
+        export = getattr(agent, "policy_state_dict", agent.state_dict)
+        save_pickle_atomic(export(), path)
+
     def save_ckpt():
         log_offsets = {
             "train": train_log.checkpoint_offset(),
@@ -237,6 +254,7 @@ def _train(cfg: TrainConfig) -> str:
                 "checkpoint_version": 2,
                 "agent": agent.state_dict(),
                 "rng_state": rng.bit_generator.state,
+                "self_play": pool.state_dict() if pool is not None else None,
                 "wall_s": wall(),
                 "next_milestone": next_milestone,
                 "last_eval_steps": last_eval["steps"],
@@ -273,7 +291,12 @@ def _train(cfg: TrainConfig) -> str:
     while agent.env_steps < cfg.max_env_steps:
         eps = max(cfg.eps_end, cfg.eps_start - (cfg.eps_start - cfg.eps_end) * agent.env_steps / decay_steps)
         side = -1 if agent.episodes % 2 == 0 else 1          # równowaga stron
-        opp = opponents[1] if rng.random() < cfg.greedy_frac else opponents[0]
+        opp = None
+        if pool is not None:
+            pool.update(agent)
+            opp = pool.draw(rng)
+        if opp is None:
+            opp = opponents[1] if rng.random() < cfg.greedy_frac else opponents[0]
         info = agent.train_episode(game, opp, side, rng, eps)
         episodes_this_run += 1
         window_moves.append(info["moves"])
@@ -289,7 +312,7 @@ def _train(cfg: TrainConfig) -> str:
             window_moves, window_wins = [], []
 
         while next_milestone < len(ms) and agent.env_steps >= ms[next_milestone]:
-            save_pickle_atomic(agent.state_dict(), out / f"milestone_{ms[next_milestone]}.pkl")
+            save_policy(out / f"milestone_{ms[next_milestone]}.pkl")
             evaluate(ms[next_milestone])
             next_milestone += 1
 
@@ -304,10 +327,7 @@ def _train(cfg: TrainConfig) -> str:
             break
 
     if status == "done":
-        save_pickle_atomic(
-            agent.state_dict(),
-            out / "final.pkl",
-        )
+        save_policy(out / "final.pkl")
 
         evaluate(agent.env_steps)
 

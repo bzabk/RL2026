@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import yaml
 
-from ..agents import AGENTS
+from ..agents import AGENTS, SELF_PLAY_CAPABLE_AGENTS
 from .config import ExperimentConfig
 from .run_state import experiment_parameters
 from .train_config import TrainConfig
@@ -36,6 +36,13 @@ def build_plan(
 
     if template.algo not in AGENTS:
         raise ValueError(f"Unknown algorithm: {template.algo}")
+
+    # Fail while planning, before a job waits in the Slurm queue.
+    if template.self_play and template.algo not in SELF_PLAY_CAPABLE_AGENTS:
+        raise ValueError(
+            f"{template.algo} does not support self-play. "
+            f"Supported: {sorted(SELF_PLAY_CAPABLE_AGENTS)}"
+        )
 
     parameters = experiment_parameters(template)
 

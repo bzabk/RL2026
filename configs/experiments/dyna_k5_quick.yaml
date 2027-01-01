@@ -1,0 +1,25 @@
+# Local smoke test (about a minute).
+base: ../base.yaml
+name: dyna_k5_quick
+
+boards: [4x4]
+seeds: [0]
+
+training:
+  algo: dyna_double_dqn
+  alpha: 0.0005  # Adam learning rate
+
+  max_env_steps: 20000
+  eval_games: 50
+
+  log_every: 200
+  ckpt_every_s: 300
+
+  milestones:
+    - 5000
+    - 10000
+    - 20000
+
+  extra:
+    planning_steps: 5         # K
+    simulated_fraction: 0.5   # rho
